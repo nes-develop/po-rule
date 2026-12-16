@@ -1,0 +1,26 @@
+# Локальный бриф — не коммитить
+BRIEF.md
+
+# Зависимости и сборки
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+
+# Генерируемый клиент Prisma
+api/src/generated/
+
+# Окружение
+.env
+.env.*
+!.env.example
+
+# База данных SQLite
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Логи и системное
+*.log
+.DS_Store

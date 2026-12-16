@@ -1,0 +1,18 @@
+// Схема базы данных Prisma.
+// SQLite на старте, позже меняем provider на "postgresql" — остальное почти не трогаем.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+/// Настройки приложения: время дайджеста, пороги алертов и т.п.
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
