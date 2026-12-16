@@ -4,6 +4,7 @@ import type { HealthResponse } from "@po-panel/shared";
 import { prisma } from "./db";
 import { sprintRoutes } from "./routes/sprints";
 import { taskRoutes } from "./routes/tasks";
+import { releaseRoutes } from "./routes/releases";
 
 const app = Fastify({
   logger: {
@@ -37,6 +38,7 @@ app.get("/api/health", async (): Promise<HealthResponse> => {
 // Подключаем доменные маршруты.
 await app.register(sprintRoutes);
 await app.register(taskRoutes);
+await app.register(releaseRoutes);
 
 const port = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "127.0.0.1";

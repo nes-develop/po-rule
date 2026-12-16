@@ -1,0 +1,249 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  RELEASE_RISK_DAYS,
+  RELEASE_STATUS_LABELS,
+  TASK_STATUS_LABELS,
+  calcReleaseReadiness,
+  type Release,
+  type ReleaseStatus,
+  type TaskWithRelations,
+} from "@shared";
+import { api } from "../api";
+import ReleaseForm from "../components/ReleaseForm";
+import { formatDate } from "../utils/date";
+
+const STATUS_BADGE: Record<ReleaseStatus, string> = {
+  planned: "badge-muted",
+  in_progress: "badge-info",
+  nt: "badge-warn",
+  released: "badge-ok",
+  cancelled: "badge-muted",
+};
+
+/** Страница релизов: статус, чек-лист, блокеры, связанные задачи, риск. */
+export default function ReleasesPage() {
+  const [releases, setReleases] = useState<Release[]>([]);
+  const [tasks, setTasks] = useState<TaskWithRelations[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingRelease, setEditingRelease] = useState<Release | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [releaseList, taskList] = await Promise.all([
+        api.listReleases(),
+        api.listTasks(),
+      ]);
+      setReleases(releaseList);
+      setTasks(taskList);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+
+  useEffect(() => {
+    setLoading(true);
+    void load().finally(() => setLoading(false));
+  }, [load]);
+
+  // Быстрое переключение пункта чек-листа прямо из карточки релиза.
+  async function toggleChecklistItem(release: Release, itemId: string) {
+    const checklist = release.checklist.map((item) => ({
+      title: item.title,
+      done: item.id === itemId ? !item.done : item.done,
+    }));
+    try {
+      await api.updateRelease(release.id, { checklist });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  // Быстрое переключение "снят/не снят" у блокера.
+  async function toggleBlocker(release: Release, blockerId: string) {
+    const blockers = release.blockers.map((blocker) => ({
+      text: blocker.text,
+      resolved: blocker.id === blockerId ? !blocker.resolved : blocker.resolved,
+    }));
+    try {
+      await api.updateRelease(release.id, { blockers });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function removeRelease(release: Release) {
+    if (!window.confirm(`Удалить релиз «${release.name}»?`)) return;
+    try {
+      await api.deleteRelease(release.id);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function openCreate() {
+    setEditingRelease(null);
+    setFormOpen(true);
+  }
+
+  function openEdit(release: Release) {
+    setEditingRelease(release);
+    setFormOpen(true);
+  }
+
+  return (
+    <div className="page-section">
+      <div className="toolbar">
+        <h2>Релизы</h2>
+        <button className="btn" onClick={openCreate}>
+          + Новый релиз
+        </button>
+      </div>
+
+      {error && <p className="status status-error">{error}</p>}
+      {loading && <p className="muted">Загружаю релизы…</p>}
+
+      {!loading && releases.length === 0 && (
+        <div className="empty">
+          <p>Релизов пока нет.</p>
+          <button className="btn" onClick={openCreate}>
+            + Создать первый релиз
+          </button>
+        </div>
+      )}
+
+      {releases.map((release) => {
+        const readiness = calcReleaseReadiness(release);
+        const isFinal = release.status === "released" || release.status === "cancelled";
+
+        let daysLabel: string;
+        if (readiness.daysLeft === 0) daysLabel = "релиз сегодня";
+        else if (readiness.daysLeft > 0) daysLabel = `до релиза ${readiness.daysLeft} дн.`;
+        else daysLabel = `просрочен на ${Math.abs(readiness.daysLeft)} дн.`;
+
+        return (
+          <section key={release.id} className="card">
+            <div className="sprint-head">
+              <div>
+                <div className="release-title">
+                  <h2>{release.name}</h2>
+                  {release.version && (
+                    <span className="badge badge-muted">v{release.version}</span>
+                  )}
+                  <span className={`badge ${STATUS_BADGE[release.status]}`}>
+                    {RELEASE_STATUS_LABELS[release.status]}
+                  </span>
+                  {readiness.isAtRisk && <span className="badge badge-error">Риск релиза</span>}
+                </div>
+                <p className="muted">
+                  Плановая дата: {formatDate(release.plannedDate)} · {daysLabel}
+                </p>
+              </div>
+              <div className="sprint-head-right">
+                <button
+                  className="icon-btn"
+                  title="Редактировать"
+                  onClick={() => openEdit(release)}
+                >
+                  ✎
+                </button>
+                <button
+                  className="icon-btn danger"
+                  title="Удалить"
+                  onClick={() => void removeRelease(release)}
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <div className="release-grid">
+              <div>
+                <h3 className="release-section-title">
+                  Чек-лист ({readiness.checklistDone}/{readiness.checklistTotal})
+                </h3>
+                {release.checklist.length === 0 ? (
+                  <p className="muted">Чек-лист пуст.</p>
+                ) : (
+                  <ul className="check-list">
+                    {release.checklist.map((item) => (
+                      <li key={item.id}>
+                        <label className="checkbox-row">
+                          <input
+                            type="checkbox"
+                            checked={item.done}
+                            onChange={() => void toggleChecklistItem(release, item.id)}
+                          />
+                          <span className={item.done ? "done-text" : ""}>{item.title}</span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {!isFinal && readiness.daysLeft <= RELEASE_RISK_DAYS && !readiness.checklistReady && (
+                  <p className="status status-error">
+                    До релиза ≤ {RELEASE_RISK_DAYS} дн., а чек-лист не закрыт.
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <h3 className="release-section-title">Блокеры</h3>
+                {release.blockers.length === 0 ? (
+                  <p className="muted">Блокеров нет.</p>
+                ) : (
+                  <ul className="check-list">
+                    {release.blockers.map((blocker) => (
+                      <li key={blocker.id}>
+                        <label className="checkbox-row">
+                          <input
+                            type="checkbox"
+                            checked={blocker.resolved}
+                            onChange={() => void toggleBlocker(release, blocker.id)}
+                          />
+                          <span className={blocker.resolved ? "done-text" : ""}>
+                            {blocker.text}
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div>
+                <h3 className="release-section-title">Связанные задачи</h3>
+                {release.tasks.length === 0 ? (
+                  <p className="muted">Задач нет.</p>
+                ) : (
+                  <ul className="check-list">
+                    {release.tasks.map((task) => (
+                      <li key={task.id} className="release-task">
+                        <span>{task.title}</span>
+                        <span className="badge badge-muted">{TASK_STATUS_LABELS[task.status]}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </section>
+        );
+      })}
+
+      {formOpen && (
+        <ReleaseForm
+          release={editingRelease}
+          allTasks={tasks}
+          onClose={() => setFormOpen(false)}
+          onSaved={() => void load()}
+        />
+      )}
+    </div>
+  );
+}

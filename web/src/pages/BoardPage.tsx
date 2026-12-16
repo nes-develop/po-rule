@@ -21,6 +21,7 @@ export default function BoardPage() {
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<TaskWithRelations | null>(null);
+  const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
   const initializedRef = useRef(false);
 
   const load = useCallback(async () => {
@@ -145,7 +146,30 @@ export default function BoardPage() {
           {TASK_STATUSES.map((status) => {
             const columnTasks = visibleTasks.filter((task) => task.status === status);
             return (
-              <div key={status} className="board-column">
+              <div
+                key={status}
+                className={`board-column${dragOverStatus === status ? " board-column-over" : ""}`}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                  if (dragOverStatus !== status) setDragOverStatus(status);
+                }}
+                onDragLeave={(event) => {
+                  // Сбрасываем подсветку, только когда курсор реально покинул колонку.
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setDragOverStatus((current) => (current === status ? null : current));
+                  }
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDragOverStatus(null);
+                  const taskId = event.dataTransfer.getData("text/plain");
+                  const task = tasks.find((item) => item.id === taskId);
+                  if (task && task.status !== status) {
+                    void changeStatus(task, status);
+                  }
+                }}
+              >
                 <div className="board-column-head">
                   <span>{TASK_STATUS_LABELS[status]}</span>
                   <span className="badge badge-muted">{columnTasks.length}</span>

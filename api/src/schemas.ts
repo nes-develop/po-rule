@@ -49,6 +49,32 @@ export const dependencyCreateSchema = z.object({
   blockerId: z.string().min(1, "Укажите задачу-блокер"),
 });
 
+// --- Релизы ----------------------------------------------------------------
+
+const releaseStatus = z.enum(["planned", "in_progress", "nt", "released", "cancelled"]);
+
+const checklistItemSchema = z.object({
+  title: z.string().trim().min(1, "Название пункта чек-листа обязательно"),
+  done: z.boolean().optional(),
+});
+
+const releaseBlockerSchema = z.object({
+  text: z.string().trim().min(1, "Текст блокера обязателен"),
+  resolved: z.boolean().optional(),
+});
+
+export const releaseCreateSchema = z.object({
+  name: z.string().trim().min(1, "Название релиза обязательно"),
+  version: z.string().trim().nullable().optional(),
+  plannedDate: dateString,
+  status: releaseStatus.optional(),
+  checklist: z.array(checklistItemSchema).optional(),
+  blockers: z.array(releaseBlockerSchema).optional(),
+  taskIds: z.array(z.string()).optional(),
+});
+
+export const releaseUpdateSchema = releaseCreateSchema.partial();
+
 /** Достаёт первое человекочитаемое сообщение об ошибке валидации. */
 export function firstIssue(error: z.ZodError): string {
   return error.issues[0]?.message ?? "Некорректные данные";

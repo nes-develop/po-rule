@@ -1,5 +1,7 @@
 import type {
   Priority,
+  Release as SharedRelease,
+  ReleaseStatus,
   Sprint,
   Task as SharedTask,
   TaskStatus,
@@ -22,8 +24,16 @@ export const taskInclude = {
   },
 } satisfies Prisma.TaskInclude;
 
+/** Запрос релиза вместе с чек-листом, блокерами и связанными задачами. */
+export const releaseInclude = {
+  checklist: { orderBy: { order: "asc" } },
+  blockers: true,
+  tasks: { select: { id: true, title: true, status: true } },
+} satisfies Prisma.ReleaseInclude;
+
 export type SprintRow = Prisma.SprintGetPayload<object>;
 export type TaskRow = Prisma.TaskGetPayload<{ include: typeof taskInclude }>;
+export type ReleaseRow = Prisma.ReleaseGetPayload<{ include: typeof releaseInclude }>;
 
 function toSummary(row: { id: string; title: string; status: string }): TaskSummary {
   return { id: row.id, title: row.title, status: row.status as TaskStatus };
@@ -59,5 +69,27 @@ export function toTask(row: TaskRow): TaskWithRelations {
     ...task,
     blockedBy: row.blockedBy.map((dependency) => toSummary(dependency.blocker)),
     blocks: row.blocks.map((dependency) => toSummary(dependency.blocked)),
+  };
+}
+
+export function toRelease(row: ReleaseRow): SharedRelease {
+  return {
+    id: row.id,
+    name: row.name,
+    version: row.version,
+    plannedDate: row.plannedDate,
+    status: row.status as ReleaseStatus,
+    createdAt: row.createdAt.toISOString(),
+    checklist: row.checklist.map((item) => ({
+      id: item.id,
+      title: item.title,
+      done: item.done,
+    })),
+    blockers: row.blockers.map((blocker) => ({
+      id: blocker.id,
+      text: blocker.text,
+      resolved: blocker.resolved,
+    })),
+    tasks: row.tasks.map(toSummary),
   };
 }

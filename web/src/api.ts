@@ -2,6 +2,8 @@ import type {
   ApiError,
   HealthResponse,
   Priority,
+  Release,
+  ReleaseStatus,
   Sprint,
   TaskStatus,
   TaskWithRelations,
@@ -52,6 +54,16 @@ export interface TaskInput {
   dueDate?: string | null;
 }
 
+export interface ReleaseInput {
+  name: string;
+  version?: string | null;
+  plannedDate: string;
+  status?: ReleaseStatus;
+  checklist?: { title: string; done?: boolean }[];
+  blockers?: { text: string; resolved?: boolean }[];
+  taskIds?: string[];
+}
+
 export const api = {
   health: () => request<HealthResponse>("/health"),
 
@@ -68,6 +80,13 @@ export const api = {
   updateTask: (id: string, data: Partial<TaskInput>) =>
     request<TaskWithRelations>(`/tasks/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
   deleteTask: (id: string) => request<void>(`/tasks/${id}`, { method: "DELETE" }),
+
+  listReleases: () => request<Release[]>("/releases"),
+  createRelease: (data: ReleaseInput) =>
+    request<Release>("/releases", { method: "POST", body: JSON.stringify(data) }),
+  updateRelease: (id: string, data: Partial<ReleaseInput>) =>
+    request<Release>(`/releases/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteRelease: (id: string) => request<void>(`/releases/${id}`, { method: "DELETE" }),
 
   addBlocker: (taskId: string, blockerId: string) =>
     request<TaskWithRelations>(`/tasks/${taskId}/blockers`, {

@@ -41,6 +41,14 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
 /** Статусы релизов. */
 export type ReleaseStatus = "planned" | "in_progress" | "nt" | "released" | "cancelled";
 
+export const RELEASE_STATUSES: ReleaseStatus[] = [
+  "planned",
+  "in_progress",
+  "nt",
+  "released",
+  "cancelled",
+];
+
 export const RELEASE_STATUS_LABELS: Record<ReleaseStatus, string> = {
   planned: "Запланирован",
   in_progress: "В работе",
@@ -98,13 +106,88 @@ export interface Sprint {
   createdAt: string;
 }
 
+/** Пункт чек-листа готовности релиза. */
+export interface ChecklistItem {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
+/** Блокер релиза (свободный текст + отметка "снят"). */
+export interface ReleaseBlocker {
+  id: string;
+  text: string;
+  resolved: boolean;
+}
+
 export interface Release {
   id: string;
   name: string;
   version: string | null;
+  /** Планируемая дата выпуска, YYYY-MM-DD. */
   plannedDate: string;
   status: ReleaseStatus;
   createdAt: string;
+  checklist: ChecklistItem[];
+  blockers: ReleaseBlocker[];
+  /** Связанные задачи релиза. */
+  tasks: TaskSummary[];
+}
+
+/** Чек-лист, который подставляется по умолчанию при создании релиза. */
+export const DEFAULT_RELEASE_CHECKLIST = [
+  "НТ пройдено",
+  "Критичные баги закрыты",
+  "Документация обновлена",
+];
+
+/** Сколько дней до релиза считаем "зоной риска" (НТ отдаём за неделю). */
+export const RELEASE_RISK_DAYS = 7;
+
+export interface ReleaseReadiness {
+  /** Сколько дней осталось до планируемой даты (может быть отрицательным). */
+  daysLeft: number;
+  checklistDone: number;
+  checklistTotal: number;
+  checklistReady: boolean;
+  /** Есть ли неснятые блокеры. */
+  hasOpenBlockers: boolean;
+  /** Риск: релиз ещё не выпущен, до даты <= RELEASE_RISK_DAYS и что-то не готово. */
+  isAtRisk: boolean;
+}
+
+/**
+ * Готовность релиза: чек-лист, блокеры и близость даты.
+ * Используется на странице релизов (и позже в Telegram-алертах).
+ */
+export function calcReleaseReadiness(
+  release: Pick<Release, "plannedDate" | "status" | "checklist" | "blockers">,
+  now: Date = new Date(),
+): ReleaseReadiness {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const [year, month, day] = release.plannedDate.split("-").map(Number);
+  const planned = new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1);
+  const daysLeft = Math.ceil((planned.getTime() - today.getTime()) / 86_400_000);
+
+  const checklistTotal = release.checklist.length;
+  const checklistDone = release.checklist.filter((item) => item.done).length;
+  const checklistReady = checklistTotal === 0 || checklistDone === checklistTotal;
+  const hasOpenBlockers = release.blockers.some((blocker) => !blocker.resolved);
+
+  const isFinal = release.status === "released" || release.status === "cancelled";
+  const isAtRisk =
+    !isFinal &&
+    daysLeft <= RELEASE_RISK_DAYS &&
+    (!checklistReady || hasOpenBlockers || daysLeft < 0);
+
+  return {
+    daysLeft,
+    checklistDone,
+    checklistTotal,
+    checklistReady,
+    hasOpenBlockers,
+    isAtRisk,
+  };
 }
 
 export interface Goal {
@@ -244,7 +327,7 @@ export const ITERATIONS: Iteration[] = [
     id: 2,
     title: "Релизы",
     description: "Статусы, чек-лист готовности, блокеры, связанные задачи",
-    done: false,
+    done: true,
   },
   {
     id: 3,

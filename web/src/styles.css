@@ -231,6 +231,16 @@ body {
   color: var(--error);
 }
 
+.badge-info {
+  background: rgba(91, 140, 255, 0.16);
+  color: var(--accent);
+}
+
+.badge-warn {
+  background: rgba(245, 185, 66, 0.14);
+  color: var(--warn);
+}
+
 .badge-muted {
   background: var(--bg-hover);
   color: var(--text-muted);
@@ -308,6 +318,12 @@ textarea {
   border-radius: var(--radius);
   padding: 10px;
   min-width: 200px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.board-column-over {
+  border-color: var(--accent);
+  background: #1a2030;
 }
 
 .board-column-head {
@@ -335,6 +351,11 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  cursor: grab;
+}
+
+.task-card:active {
+  cursor: grabbing;
 }
 
 .task-card-blocked {
@@ -480,6 +501,78 @@ textarea {
   background: var(--text);
   border-radius: 2px;
   opacity: 0.85;
+}
+
+/* --- Релизы --- */
+
+.release-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.release-title h2 {
+  margin: 0;
+}
+
+.release-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.release-section-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.check-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.done-text {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.release-task {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.btn-small {
+  padding: 5px 10px;
+  font-size: 12px;
+  align-self: flex-start;
+}
+
+.editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.editor-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.editor-row input[type="text"],
+.editor-row input:not([type="checkbox"]) {
+  flex: 1;
+  min-width: 0;
 }
 
 /* --- Модальное окно и формы --- */
@@ -663,6 +756,10 @@ code {
   }
 
   .form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .release-grid {
     grid-template-columns: 1fr;
   }
 

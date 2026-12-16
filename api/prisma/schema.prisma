@@ -49,6 +49,42 @@ model Task {
   blocks   TaskDependency[] @relation("Blocker")
   /// Зависимости, где эта задача — заблокированная (кто блокирует её).
   blockedBy TaskDependency[] @relation("Blocked")
+  /// Релизы, в которые входит задача.
+  releases Release[]
+}
+
+/// Релиз: дата, статус, чек-лист готовности, блокеры и связанные задачи.
+model Release {
+  id          String   @id @default(cuid())
+  name        String
+  version     String?
+  plannedDate String // YYYY-MM-DD
+  status      String   @default("planned")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  checklist ChecklistItem[]
+  blockers  ReleaseBlocker[]
+  tasks     Task[]
+}
+
+/// Пункт чек-листа готовности релиза.
+model ChecklistItem {
+  id        String  @id @default(cuid())
+  releaseId String
+  release   Release @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  title     String
+  done      Boolean @default(false)
+  order     Int     @default(0)
+}
+
+/// Блокер релиза: что мешает выпустить.
+model ReleaseBlocker {
+  id        String  @id @default(cuid())
+  releaseId String
+  release   Release @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  text      String
+  resolved  Boolean @default(false)
 }
 
 /// Зависимость: задача blocker блокирует задачу blocked.

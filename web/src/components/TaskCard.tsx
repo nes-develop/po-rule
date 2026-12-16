@@ -19,7 +19,14 @@ export default function TaskCard({ task, onEdit, onDelete, onChangeStatus }: Tas
   const isOverdue = task.dueDate !== null && task.dueDate < todayStr() && task.status !== "done";
 
   return (
-    <article className={`task-card${task.status === "blocked" ? " task-card-blocked" : ""}`}>
+    <article
+      className={`task-card${task.status === "blocked" ? " task-card-blocked" : ""}`}
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.setData("text/plain", task.id);
+        event.dataTransfer.effectAllowed = "move";
+      }}
+    >
       <div className="task-card-top">
         <span className={`priority priority-${task.priority}`}>
           {PRIORITY_LABELS[task.priority]}

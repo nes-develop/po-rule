@@ -2,14 +2,16 @@ import { useState } from "react";
 import { PROJECT_NAME } from "@shared";
 import BoardPage from "./pages/BoardPage";
 import SprintsPage from "./pages/SprintsPage";
+import ReleasesPage from "./pages/ReleasesPage";
 import AboutPage from "./pages/AboutPage";
 import HealthBadge from "./components/HealthBadge";
 
-type Tab = "board" | "sprints" | "about";
+type Tab = "board" | "sprints" | "releases" | "about";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "board", label: "Доска" },
   { id: "sprints", label: "Спринты" },
+  { id: "releases", label: "Релизы" },
   { id: "about", label: "О проекте" },
 ];
 
@@ -42,6 +44,7 @@ export default function App() {
 
       {tab === "board" && <BoardPage />}
       {tab === "sprints" && <SprintsPage />}
+      {tab === "releases" && <ReleasesPage />}
       {tab === "about" && <AboutPage />}
     </div>
   );
