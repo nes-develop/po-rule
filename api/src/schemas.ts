@@ -75,6 +75,37 @@ export const releaseCreateSchema = z.object({
 
 export const releaseUpdateSchema = releaseCreateSchema.partial();
 
+// --- Цели ------------------------------------------------------------------
+
+const goalStatus = z.enum(["active", "at_risk", "done", "cancelled"]);
+
+export const goalCreateSchema = z.object({
+  title: z.string().trim().min(1, "Название цели обязательно"),
+  description: z.string().nullable().optional(),
+  dueDate: dateString.nullable().optional(),
+  status: goalStatus.optional(),
+  progress: z.number().int().min(0, "Прогресс от 0 до 100").max(100, "Прогресс от 0 до 100").optional(),
+});
+
+export const goalUpdateSchema = goalCreateSchema.partial();
+
+// --- Заметки ---------------------------------------------------------------
+
+export const noteCreateSchema = z.object({
+  title: z.string().trim().min(1, "Заголовок заметки обязателен"),
+  body: z.string().optional(),
+  tags: z.array(z.string().trim().min(1)).optional(),
+  taskId: z.string().nullable().optional(),
+  goalId: z.string().nullable().optional(),
+  sprintId: z.string().nullable().optional(),
+});
+
+export const noteUpdateSchema = noteCreateSchema.partial();
+
+export const convertLineSchema = z.object({
+  lineIndex: z.number().int().min(0, "Некорректный номер строки"),
+});
+
 /** Достаёт первое человекочитаемое сообщение об ошибке валидации. */
 export function firstIssue(error: z.ZodError): string {
   return error.issues[0]?.message ?? "Некорректные данные";

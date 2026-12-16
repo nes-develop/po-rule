@@ -1,6 +1,9 @@
 import type {
   ApiError,
+  Goal,
+  GoalStatus,
   HealthResponse,
+  Note,
   Priority,
   Release,
   ReleaseStatus,
@@ -64,6 +67,23 @@ export interface ReleaseInput {
   taskIds?: string[];
 }
 
+export interface GoalInput {
+  title: string;
+  description?: string | null;
+  dueDate?: string | null;
+  status?: GoalStatus;
+  progress?: number;
+}
+
+export interface NoteInput {
+  title: string;
+  body?: string;
+  tags?: string[];
+  taskId?: string | null;
+  goalId?: string | null;
+  sprintId?: string | null;
+}
+
 export const api = {
   health: () => request<HealthResponse>("/health"),
 
@@ -87,6 +107,25 @@ export const api = {
   updateRelease: (id: string, data: Partial<ReleaseInput>) =>
     request<Release>(`/releases/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
   deleteRelease: (id: string) => request<void>(`/releases/${id}`, { method: "DELETE" }),
+
+  listGoals: () => request<Goal[]>("/goals"),
+  createGoal: (data: GoalInput) =>
+    request<Goal>("/goals", { method: "POST", body: JSON.stringify(data) }),
+  updateGoal: (id: string, data: Partial<GoalInput>) =>
+    request<Goal>(`/goals/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteGoal: (id: string) => request<void>(`/goals/${id}`, { method: "DELETE" }),
+
+  listNotes: () => request<Note[]>("/notes"),
+  createNote: (data: NoteInput) =>
+    request<Note>("/notes", { method: "POST", body: JSON.stringify(data) }),
+  updateNote: (id: string, data: Partial<NoteInput>) =>
+    request<Note>(`/notes/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteNote: (id: string) => request<void>(`/notes/${id}`, { method: "DELETE" }),
+  convertNoteLine: (noteId: string, lineIndex: number) =>
+    request<{ note: Note; task: TaskWithRelations }>(`/notes/${noteId}/convert-line`, {
+      method: "POST",
+      body: JSON.stringify({ lineIndex }),
+    }),
 
   addBlocker: (taskId: string, blockerId: string) =>
     request<TaskWithRelations>(`/tasks/${taskId}/blockers`, {

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  RELEASE_RISK_DAYS,
   RELEASE_STATUS_LABELS,
   TASK_STATUS_LABELS,
   calcReleaseReadiness,
@@ -15,7 +14,7 @@ import { formatDate } from "../utils/date";
 const STATUS_BADGE: Record<ReleaseStatus, string> = {
   planned: "badge-muted",
   in_progress: "badge-info",
-  nt: "badge-warn",
+  nt: "badge-purple",
   released: "badge-ok",
   cancelled: "badge-muted",
 };
@@ -119,12 +118,20 @@ export default function ReleasesPage() {
 
       {releases.map((release) => {
         const readiness = calcReleaseReadiness(release);
-        const isFinal = release.status === "released" || release.status === "cancelled";
 
         let daysLabel: string;
         if (readiness.daysLeft === 0) daysLabel = "релиз сегодня";
         else if (readiness.daysLeft > 0) daysLabel = `до релиза ${readiness.daysLeft} дн.`;
         else daysLabel = `просрочен на ${Math.abs(readiness.daysLeft)} дн.`;
+
+        // Расшифровка, почему релиз помечен как рискованный.
+        const riskReasons: string[] = [];
+        if (readiness.hasOpenBlockers) {
+          const openCount = release.blockers.filter((blocker) => !blocker.resolved).length;
+          riskReasons.push(`открытые блокеры: ${openCount}`);
+        }
+        if (!readiness.checklistReady) riskReasons.push("чек-лист не закрыт");
+        if (readiness.daysLeft < 0) riskReasons.push("срок релиза прошёл");
 
         return (
           <section key={release.id} className="card">
@@ -162,6 +169,12 @@ export default function ReleasesPage() {
               </div>
             </div>
 
+            {readiness.isAtRisk && riskReasons.length > 0 && (
+              <p className="status status-error">
+                Риск релиза: {riskReasons.join(" · ")}
+              </p>
+            )}
+
             <div className="release-grid">
               <div>
                 <h3 className="release-section-title">
@@ -184,11 +197,6 @@ export default function ReleasesPage() {
                       </li>
                     ))}
                   </ul>
-                )}
-                {!isFinal && readiness.daysLeft <= RELEASE_RISK_DAYS && !readiness.checklistReady && (
-                  <p className="status status-error">
-                    До релиза ≤ {RELEASE_RISK_DAYS} дн., а чек-лист не закрыт.
-                  </p>
                 )}
               </div>
 

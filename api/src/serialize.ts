@@ -1,4 +1,7 @@
 import type {
+  Goal as SharedGoal,
+  GoalStatus,
+  Note as SharedNote,
   Priority,
   Release as SharedRelease,
   ReleaseStatus,
@@ -31,9 +34,19 @@ export const releaseInclude = {
   tasks: { select: { id: true, title: true, status: true } },
 } satisfies Prisma.ReleaseInclude;
 
+/** Запрос цели вместе с историей прогресса. */
+export const goalInclude = {
+  updates: {
+    orderBy: { createdAt: "asc" },
+    select: { progress: true, createdAt: true },
+  },
+} satisfies Prisma.GoalInclude;
+
 export type SprintRow = Prisma.SprintGetPayload<object>;
 export type TaskRow = Prisma.TaskGetPayload<{ include: typeof taskInclude }>;
 export type ReleaseRow = Prisma.ReleaseGetPayload<{ include: typeof releaseInclude }>;
+export type GoalRow = Prisma.GoalGetPayload<{ include: typeof goalInclude }>;
+export type NoteRow = Prisma.NoteGetPayload<object>;
 
 function toSummary(row: { id: string; title: string; status: string }): TaskSummary {
   return { id: row.id, title: row.title, status: row.status as TaskStatus };
@@ -91,5 +104,39 @@ export function toRelease(row: ReleaseRow): SharedRelease {
       resolved: blocker.resolved,
     })),
     tasks: row.tasks.map(toSummary),
+  };
+}
+
+export function toGoal(row: GoalRow): SharedGoal {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    dueDate: row.dueDate,
+    status: row.status as GoalStatus,
+    progress: row.progress,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    updates: row.updates.map((update) => ({
+      progress: update.progress,
+      createdAt: update.createdAt.toISOString(),
+    })),
+  };
+}
+
+export function toNote(row: NoteRow): SharedNote {
+  return {
+    id: row.id,
+    title: row.title,
+    body: row.body,
+    tags: row.tags
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter((tag) => tag.length > 0),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    taskId: row.taskId,
+    goalId: row.goalId,
+    sprintId: row.sprintId,
   };
 }

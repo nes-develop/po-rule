@@ -190,6 +190,12 @@ export function calcReleaseReadiness(
   };
 }
 
+/** Запись истории прогресса цели — нужна для динамики в отчёте. */
+export interface GoalUpdate {
+  progress: number;
+  createdAt: string;
+}
+
 export interface Goal {
   id: string;
   title: string;
@@ -198,6 +204,10 @@ export interface Goal {
   status: GoalStatus;
   /** Прогресс вручную, 0–100. */
   progress: number;
+  createdAt: string;
+  updatedAt: string;
+  /** История изменений прогресса (по возрастанию даты). */
+  updates: GoalUpdate[];
 }
 
 export interface Note {
@@ -206,6 +216,7 @@ export interface Note {
   body: string;
   tags: string[];
   createdAt: string;
+  updatedAt: string;
   taskId: string | null;
   goalId: string | null;
   sprintId: string | null;
@@ -302,6 +313,52 @@ export function calcSprintProgress(
   };
 }
 
+// ---------------------------------------------------------------------------
+// Отчёт по целям
+// ---------------------------------------------------------------------------
+
+function formatDateRu(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`;
+}
+
+/**
+ * Текстовый отчёт по целям (для еженедельного чек-ина: веб и Telegram).
+ * Показывает прогресс, статус, срок и изменение прогресса за последние 7 дней.
+ */
+export function buildGoalsReport(goals: Goal[], now: Date = new Date()): string {
+  const header = `Отчёт по целям на ${formatDateRu(now)}`;
+  if (goals.length === 0) {
+    return `${header}\n\nЦелей пока нет.`;
+  }
+
+  const weekAgo = now.getTime() - 7 * 86_400_000;
+
+  const lines = goals.map((goal, index) => {
+    // Последнее изменение прогресса, случившееся не позже чем неделю назад.
+    const past = [...goal.updates]
+      .reverse()
+      .find((update) => new Date(update.createdAt).getTime() <= weekAgo);
+
+    let dynamics = "динамика за неделю: нет данных";
+    if (past) {
+      const delta = goal.progress - past.progress;
+      dynamics =
+        delta === 0
+          ? "без изменений за неделю"
+          : `${delta > 0 ? "+" : ""}${delta} п.п. за неделю`;
+    }
+
+    const due = goal.dueDate
+      ? `, срок ${formatDateRu(new Date(`${goal.dueDate}T00:00:00`))}`
+      : "";
+
+    return `${index + 1}. ${goal.title} — ${goal.progress}% (${GOAL_STATUS_LABELS[goal.status]})${due}; ${dynamics}`;
+  });
+
+  return [header, "", ...lines].join("\n");
+}
+
 /** План итераций — показываем на стартовой странице. */
 export interface Iteration {
   id: number;
@@ -333,7 +390,7 @@ export const ITERATIONS: Iteration[] = [
     id: 3,
     title: "Цели и заметки",
     description: "Прогресс целей, заметки с тегами, заметка → задача",
-    done: false,
+    done: true,
   },
   {
     id: 4,

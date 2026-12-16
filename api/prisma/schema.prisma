@@ -29,6 +29,49 @@ model Sprint {
   deviationThreshold Int      @default(10)
   createdAt          DateTime @default(now())
   tasks              Task[]
+  notes              Note[]
+}
+
+/// Цель Product Owner'а: срок, статус и ручной прогресс.
+model Goal {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  dueDate     String? // YYYY-MM-DD
+  status      String   @default("active")
+  progress    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  updates GoalUpdate[]
+  notes   Note[]
+}
+
+/// История изменений прогресса цели (для динамики в отчёте).
+model GoalUpdate {
+  id        String   @id @default(cuid())
+  goalId    String
+  goal      Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  progress  Int
+  createdAt DateTime @default(now())
+}
+
+/// Заметка со встречи: текст, теги и привязка к задаче/цели/спринту.
+model Note {
+  id        String   @id @default(cuid())
+  title     String
+  body      String   @default("")
+  /// Теги через запятую (SQLite не умеет массивы).
+  tags      String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  taskId   String?
+  task     Task?   @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  goalId   String?
+  goal     Goal?   @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  sprintId String?
+  sprint   Sprint? @relation(fields: [sprintId], references: [id], onDelete: SetNull)
 }
 
 /// Задача на доске.
@@ -51,6 +94,8 @@ model Task {
   blockedBy TaskDependency[] @relation("Blocked")
   /// Релизы, в которые входит задача.
   releases Release[]
+  /// Заметки, привязанные к задаче.
+  notes    Note[]
 }
 
 /// Релиз: дата, статус, чек-лист готовности, блокеры и связанные задачи.

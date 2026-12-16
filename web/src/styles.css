@@ -241,6 +241,11 @@ body {
   color: var(--warn);
 }
 
+.badge-purple {
+  background: rgba(167, 139, 250, 0.15);
+  color: var(--purple);
+}
+
 .badge-muted {
   background: var(--bg-hover);
   color: var(--text-muted);
@@ -573,6 +578,96 @@ textarea {
 .editor-row input:not([type="checkbox"]) {
   flex: 1;
   min-width: 0;
+}
+
+/* --- Цели --- */
+
+.goal-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.goal-bar {
+  flex: 1;
+}
+
+.goal-percent {
+  min-width: 44px;
+  text-align: right;
+}
+
+.goal-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.overdue-text {
+  color: var(--error);
+  margin: 4px 0 0;
+}
+
+.report-text {
+  margin: 0;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* --- Заметки --- */
+
+.toolbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-input {
+  min-width: 200px;
+}
+
+.note-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.note-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.note-line-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+}
+
+.note-line-row:first-child {
+  border-top: none;
+}
+
+.note-line-text {
+  flex: 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding-top: 3px;
+}
+
+.note-line-empty {
+  height: 6px;
 }
 
 /* --- Модальное окно и формы --- */
