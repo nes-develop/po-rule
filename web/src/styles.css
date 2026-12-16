@@ -620,6 +620,19 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+/* --- Настройки --- */
+
+.settings-section {
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.settings-section:first-child {
+  margin-top: 0;
+}
+
 /* --- Заметки --- */
 
 .toolbar-right {

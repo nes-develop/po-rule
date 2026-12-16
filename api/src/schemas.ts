@@ -106,6 +106,21 @@ export const convertLineSchema = z.object({
   lineIndex: z.number().int().min(0, "Некорректный номер строки"),
 });
 
+// --- Настройки -------------------------------------------------------------
+
+const timeString = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Время в формате HH:MM");
+
+export const settingsSchema = z.object({
+  digestTime: timeString,
+  goalsCheckinDay: z.number().int().min(1).max(7),
+  goalsCheckinTime: timeString,
+  blockerAlertHours: z.number().int().min(1).max(168),
+  releaseRiskDays: z.number().int().min(1).max(30),
+  defaultReleaseChecklist: z.array(z.string().trim().min(1)),
+});
+
 /** Достаёт первое человекочитаемое сообщение об ошибке валидации. */
 export function firstIssue(error: z.ZodError): string {
   return error.issues[0]?.message ?? "Некорректные данные";

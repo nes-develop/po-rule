@@ -5,10 +5,11 @@ import SprintsPage from "./pages/SprintsPage";
 import ReleasesPage from "./pages/ReleasesPage";
 import GoalsPage from "./pages/GoalsPage";
 import NotesPage from "./pages/NotesPage";
+import SettingsPage from "./pages/SettingsPage";
 import AboutPage from "./pages/AboutPage";
 import HealthBadge from "./components/HealthBadge";
 
-type Tab = "board" | "sprints" | "releases" | "goals" | "notes" | "about";
+type Tab = "board" | "sprints" | "releases" | "goals" | "notes" | "settings" | "about";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "board", label: "Доска" },
@@ -16,6 +17,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "releases", label: "Релизы" },
   { id: "goals", label: "Цели" },
   { id: "notes", label: "Заметки" },
+  { id: "settings", label: "Настройки" },
   { id: "about", label: "О проекте" },
 ];
 
@@ -51,6 +53,7 @@ export default function App() {
       {tab === "releases" && <ReleasesPage />}
       {tab === "goals" && <GoalsPage />}
       {tab === "notes" && <NotesPage />}
+      {tab === "settings" && <SettingsPage />}
       {tab === "about" && <AboutPage />}
     </div>
   );

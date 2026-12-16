@@ -1,5 +1,6 @@
 import type {
   ApiError,
+  AppSettings,
   Goal,
   GoalStatus,
   HealthResponse,
@@ -107,6 +108,10 @@ export const api = {
   updateRelease: (id: string, data: Partial<ReleaseInput>) =>
     request<Release>(`/releases/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
   deleteRelease: (id: string) => request<void>(`/releases/${id}`, { method: "DELETE" }),
+
+  getSettings: () => request<AppSettings>("/settings"),
+  saveSettings: (data: AppSettings) =>
+    request<AppSettings>("/settings", { method: "PUT", body: JSON.stringify(data) }),
 
   listGoals: () => request<Goal[]>("/goals"),
   createGoal: (data: GoalInput) =>

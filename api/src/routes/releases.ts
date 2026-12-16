@@ -1,8 +1,8 @@
 import type { FastifyPluginAsync } from "fastify";
-import { DEFAULT_RELEASE_CHECKLIST } from "@po-panel/shared";
 import { prisma } from "../db";
 import { firstIssue, releaseCreateSchema, releaseUpdateSchema } from "../schemas";
 import { releaseInclude, toRelease } from "../serialize";
+import { parseSettings } from "./settings";
 
 /** Проверяет, что все переданные id задач существуют. Возвращает текст ошибки или null. */
 async function validateTaskIds(taskIds: string[]): Promise<string | null> {
@@ -36,9 +36,11 @@ export const releaseRoutes: FastifyPluginAsync = async (app) => {
       return reply.code(400).send({ message: taskError });
     }
 
-    // Если чек-лист не передан — подставляем стандартный набор пунктов.
+    // Если чек-лист не передан — берём шаблон из настроек (по умолчанию с ПСИ и ИФТ).
+    const settings = parseSettings(await prisma.setting.findMany());
     const checklist: { title: string; done?: boolean }[] =
-      data.checklist ?? DEFAULT_RELEASE_CHECKLIST.map((title) => ({ title, done: false }));
+      data.checklist ??
+      settings.defaultReleaseChecklist.map((title) => ({ title, done: false }));
 
     const row = await prisma.release.create({
       data: {

@@ -134,15 +134,59 @@ export interface Release {
   tasks: TaskSummary[];
 }
 
-/** Чек-лист, который подставляется по умолчанию при создании релиза. */
+/**
+ * Чек-лист, который подставляется по умолчанию при создании релиза.
+ * ПСИ — приёмо-сдаточные испытания, ИФТ — интеграционно-функциональное
+ * тестирование (регресс). Порядок пунктов = порядок проверок.
+ */
 export const DEFAULT_RELEASE_CHECKLIST = [
   "НТ пройдено",
+  "ПСИ пройдены",
+  "ИФТ (регресс) пройден",
   "Критичные баги закрыты",
   "Документация обновлена",
 ];
 
 /** Сколько дней до релиза считаем "зоной риска" (НТ отдаём за неделю). */
 export const RELEASE_RISK_DAYS = 7;
+
+// ---------------------------------------------------------------------------
+// Настройки приложения (веб и бот)
+// ---------------------------------------------------------------------------
+
+export interface AppSettings {
+  /** Время утреннего дайджеста, HH:MM. */
+  digestTime: string;
+  /** День недели чек-ина по целям: 1 — понедельник … 7 — воскресенье. */
+  goalsCheckinDay: number;
+  /** Время чек-ина по целям, HH:MM. */
+  goalsCheckinTime: string;
+  /** Через сколько часов после перехода в "Заблокирована" присылать алерт. */
+  blockerAlertHours: number;
+  /** За сколько дней до релиза начинать предупреждать о риске. */
+  releaseRiskDays: number;
+  /** Чек-лист, который подставляется новым релизам. */
+  defaultReleaseChecklist: string[];
+}
+
+export const WEEKDAY_LABELS = [
+  "Понедельник",
+  "Вторник",
+  "Среда",
+  "Четверг",
+  "Пятница",
+  "Суббота",
+  "Воскресенье",
+];
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  digestTime: "09:00",
+  goalsCheckinDay: 3,
+  goalsCheckinTime: "12:00",
+  blockerAlertHours: 24,
+  releaseRiskDays: RELEASE_RISK_DAYS,
+  defaultReleaseChecklist: DEFAULT_RELEASE_CHECKLIST,
+};
 
 export interface ReleaseReadiness {
   /** Сколько дней осталось до планируемой даты (может быть отрицательным). */
@@ -396,6 +440,6 @@ export const ITERATIONS: Iteration[] = [
     id: 4,
     title: "Telegram-бот",
     description: "Дайджест, алерты о блокерах и рисках релиза, чек-ин по целям",
-    done: false,
+    done: true,
   },
 ];

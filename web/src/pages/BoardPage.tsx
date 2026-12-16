@@ -54,14 +54,20 @@ export default function BoardPage() {
   }, [load]);
 
   const selectedSprint =
-    selectedSprintId === "all"
+    selectedSprintId === "all" || selectedSprintId === "backlog"
       ? null
       : (sprints.find((sprint) => sprint.id === selectedSprintId) ?? null);
 
   const sprintTasks = selectedSprint
     ? tasks.filter((task) => task.sprintId === selectedSprint.id)
     : [];
-  const visibleTasks = selectedSprint ? sprintTasks : tasks;
+
+  // "backlog" — задачи, не привязанные ни к одному спринту.
+  const visibleTasks = selectedSprint
+    ? sprintTasks
+    : selectedSprintId === "backlog"
+      ? tasks.filter((task) => task.sprintId === null)
+      : tasks;
 
   async function changeStatus(task: TaskWithRelations, status: TaskStatus) {
     try {
@@ -102,6 +108,7 @@ export default function BoardPage() {
             onChange={(event) => setSelectedSprintId(event.target.value)}
           >
             <option value="all">Все задачи</option>
+            <option value="backlog">Бэклог (без спринта)</option>
             {sprints.map((sprint) => (
               <option key={sprint.id} value={sprint.id}>
                 {sprint.name}
@@ -134,7 +141,9 @@ export default function BoardPage() {
 
       {!loading && visibleTasks.length === 0 && (
         <div className="empty">
-          <p>Задач пока нет.</p>
+          <p>
+            {selectedSprintId === "backlog" ? "В бэклоге пока пусто." : "Задач пока нет."}
+          </p>
           <button className="btn" onClick={openCreate}>
             + Создать первую задачу
           </button>

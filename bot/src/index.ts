@@ -1,23 +1,98 @@
 import { Bot } from "grammy";
+import { buildGoalsReport, calcReleaseReadiness, TASK_STATUS_LABELS } from "@po-panel/shared";
+import { api } from "./api";
+import { buildDigest, buildReleaseRisks, localDate } from "./messages";
+import { createState, runTick } from "./scheduler";
 
-/**
- * Каркас Telegram-бота. Полноценные уведомления — на итерации 4.
- * Пока проверяем, что бот запускается и отвечает на /start.
- */
 const token = process.env.BOT_TOKEN;
+const chatId = process.env.CHAT_ID;
 
 if (!token) {
   console.log(
-    "BOT_TOKEN не задан. Скопируй bot/.env.example в bot/.env и вставь токен от @BotFather — бот запустится после этого.",
+    "BOT_TOKEN не задан. Скопируй bot/.env.example в bot/.env и вставь токен от @BotFather.",
   );
   process.exit(0);
 }
 
 const bot = new Bot(token);
 
-bot.command("start", (ctx) =>
-  ctx.reply("PO-панель на связи. Уведомления подключим на итерации 4."),
-);
+const HELP = [
+  "PO-панель на связи.",
+  "",
+  "Команды:",
+  "/digest — сводка на сегодня",
+  "/goals — отчёт по целям",
+  "/releases — риски релизов",
+  "/status — краткий статус по задачам",
+  "/chatid — ID этого чата (для CHAT_ID в bot/.env)",
+].join("\n");
 
-bot.start();
+bot.command("start", (ctx) => ctx.reply(HELP));
+bot.command("help", (ctx) => ctx.reply(HELP));
+bot.command("chatid", (ctx) => ctx.reply(`ID этого чата: ${ctx.chat.id}`));
+
+bot.command("digest", async (ctx) => {
+  const [sprints, tasks] = await Promise.all([api.sprints(), api.tasks()]);
+  await ctx.reply(buildDigest({ sprints, tasks, now: new Date() }));
+});
+
+bot.command("goals", async (ctx) => {
+  const goals = await api.goals();
+  await ctx.reply(buildGoalsReport(goals));
+});
+
+bot.command("releases", async (ctx) => {
+  const [releases, settings] = await Promise.all([api.releases(), api.settings()]);
+  const text = buildReleaseRisks(releases, settings, new Date());
+  await ctx.reply(text ?? "Рисков по релизам нет.");
+});
+
+bot.command("status", async (ctx) => {
+  const [tasks, releases] = await Promise.all([api.tasks(), api.releases()]);
+  const today = localDate(new Date());
+
+  const counts = new Map<string, number>();
+  for (const task of tasks) {
+    counts.set(task.status, (counts.get(task.status) ?? 0) + 1);
+  }
+
+  const byStatus = Object.entries(TASK_STATUS_LABELS)
+    .map(([status, label]) => `${label}: ${counts.get(status) ?? 0}`)
+    .join("\n");
+
+  const overdue = tasks.filter(
+    (task) => task.status !== "done" && task.dueDate !== null && task.dueDate < today,
+  ).length;
+
+  const riskyReleases = releases.filter((release) => {
+    if (release.status === "released" || release.status === "cancelled") return false;
+    return calcReleaseReadiness(release).isAtRisk;
+  }).length;
+
+  await ctx.reply(
+    [
+      `Задач всего: ${tasks.length}`,
+      byStatus,
+      `Просрочено: ${overdue}`,
+      `Релизов с риском: ${riskyReleases}`,
+    ].join("\n"),
+  );
+});
+
+void bot.start();
 console.log("Бот запущен");
+
+// Планировщик работает только когда известен чат для уведомлений.
+if (chatId) {
+  const state = createState();
+  setInterval(() => {
+    runTick(bot, chatId, state).catch((error) => {
+      console.error("Ошибка планировщика:", error);
+    });
+  }, 60_000);
+  console.log(`Планировщик запущен, уведомления в чат ${chatId}`);
+} else {
+  console.log(
+    "CHAT_ID не задан — планировщик выключен. Напиши боту /chatid и добавь ID в bot/.env.",
+  );
+}
