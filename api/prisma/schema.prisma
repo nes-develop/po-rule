@@ -1,5 +1,7 @@
 // Схема базы данных Prisma.
 // SQLite на старте, позже меняем provider на "postgresql" — остальное почти не трогаем.
+// Внимание: SQLite в Prisma не поддерживает enum, поэтому статусы/приоритеты — String,
+// их допустимые значения проверяются на стороне API (zod) и типизированы в shared.
 
 generator client {
   provider = "prisma-client"
@@ -15,4 +17,47 @@ model Setting {
   key       String   @id
   value     String
   updatedAt DateTime @updatedAt
+}
+
+/// Спринт: отрезок работы с целями и порогом "выбиваемся".
+model Sprint {
+  id                 String   @id @default(cuid())
+  name               String
+  goal               String?
+  startDate          String // YYYY-MM-DD
+  endDate            String // YYYY-MM-DD
+  deviationThreshold Int      @default(10)
+  createdAt          DateTime @default(now())
+  tasks              Task[]
+}
+
+/// Задача на доске.
+model Task {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  status      String    @default("todo")
+  priority    String    @default("medium")
+  assignee    String?
+  dueDate     String? // YYYY-MM-DD
+  sprintId    String?
+  sprint      Sprint?   @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  /// Зависимости, где эта задача — блокирующая (кого она блокирует).
+  blocks   TaskDependency[] @relation("Blocker")
+  /// Зависимости, где эта задача — заблокированная (кто блокирует её).
+  blockedBy TaskDependency[] @relation("Blocked")
+}
+
+/// Зависимость: задача blocker блокирует задачу blocked.
+model TaskDependency {
+  id        String @id @default(cuid())
+  blockerId String
+  blockedId String
+  blocker   Task   @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   Task   @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
 }

@@ -1,0 +1,81 @@
+import type {
+  ApiError,
+  HealthResponse,
+  Priority,
+  Sprint,
+  TaskStatus,
+  TaskWithRelations,
+} from "@shared";
+
+/** Ошибка запроса с сообщением от API (или общим, если тело не JSON). */
+export class ApiRequestError extends Error {}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    ...init,
+    headers: {
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...init?.headers,
+    },
+  });
+
+  if (!response.ok) {
+    let message = `Ошибка запроса (${response.status})`;
+    try {
+      const body = (await response.json()) as ApiError;
+      if (body.message) message = body.message;
+    } catch {
+      // тело не JSON — оставляем общее сообщение
+    }
+    throw new ApiRequestError(message);
+  }
+
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+export interface SprintInput {
+  name: string;
+  goal?: string | null;
+  startDate: string;
+  endDate: string;
+  deviationThreshold?: number;
+}
+
+export interface TaskInput {
+  title: string;
+  description?: string | null;
+  status?: TaskStatus;
+  priority?: Priority;
+  assignee?: string | null;
+  sprintId?: string | null;
+  dueDate?: string | null;
+}
+
+export const api = {
+  health: () => request<HealthResponse>("/health"),
+
+  listSprints: () => request<Sprint[]>("/sprints"),
+  createSprint: (data: SprintInput) =>
+    request<Sprint>("/sprints", { method: "POST", body: JSON.stringify(data) }),
+  updateSprint: (id: string, data: Partial<SprintInput>) =>
+    request<Sprint>(`/sprints/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteSprint: (id: string) => request<void>(`/sprints/${id}`, { method: "DELETE" }),
+
+  listTasks: () => request<TaskWithRelations[]>("/tasks"),
+  createTask: (data: TaskInput) =>
+    request<TaskWithRelations>("/tasks", { method: "POST", body: JSON.stringify(data) }),
+  updateTask: (id: string, data: Partial<TaskInput>) =>
+    request<TaskWithRelations>(`/tasks/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteTask: (id: string) => request<void>(`/tasks/${id}`, { method: "DELETE" }),
+
+  addBlocker: (taskId: string, blockerId: string) =>
+    request<TaskWithRelations>(`/tasks/${taskId}/blockers`, {
+      method: "POST",
+      body: JSON.stringify({ blockerId }),
+    }),
+  removeBlocker: (taskId: string, blockerId: string) =>
+    request<TaskWithRelations>(`/tasks/${taskId}/blockers/${blockerId}`, {
+      method: "DELETE",
+    }),
+};
