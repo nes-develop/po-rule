@@ -1111,6 +1111,127 @@ code {
   color: var(--ok);
 }
 
+/* --- Встречи и «Дейли» в заметках --- */
+
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.card-head h2 {
+  margin: 0 0 4px;
+}
+
+.daily-panel {
+  border-left: 4px solid #2dd4bf;
+}
+
+.daily-date-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.daily-date-nav input[type="date"] {
+  min-width: 140px;
+}
+
+.daily-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 18px;
+}
+
+.daily-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.daily-meeting {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.daily-meeting-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.daily-meeting-time {
+  font-size: 12px;
+}
+
+.daily-lines {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.daily-task-list,
+.daily-discussion-list {
+  list-style: none;
+  padding-left: 0;
+}
+
+.daily-task-list li,
+.daily-discussion-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.daily-task-list li:first-child,
+.daily-discussion-list li:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.daily-task-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.daily-discussion-source {
+  font-size: 11px;
+}
+
+.badge-meeting {
+  background: rgba(45, 212, 191, 0.14);
+  color: #2dd4bf;
+}
+
+.note-meeting-card {
+  border-left: 3px solid #2dd4bf;
+}
+
+.type-filter {
+  padding: 7px 8px;
+  font-size: 13px;
+}
+
+.search-result-badges {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 @media (max-width: 640px) {
   .page {
     padding: 20px 14px 48px;
@@ -1156,6 +1277,10 @@ code {
   }
 
   .milestone-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .daily-grid {
     grid-template-columns: 1fr;
   }
 }

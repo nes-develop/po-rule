@@ -62,6 +62,7 @@ export const noteRoutes: FastifyPluginAsync = async (app) => {
         body: data.body ?? "",
         tags: joinTags(data.tags ?? []),
         ...(data.archived !== undefined ? { archived: data.archived } : {}),
+        ...(data.kind !== undefined ? { kind: data.kind } : {}),
         taskId: data.taskId || null,
         goalId: data.goalId || null,
         sprintId: data.sprintId || null,
@@ -94,6 +95,7 @@ export const noteRoutes: FastifyPluginAsync = async (app) => {
         ...(data.body !== undefined ? { body: data.body } : {}),
         ...(data.tags !== undefined ? { tags: joinTags(data.tags) } : {}),
         ...(data.archived !== undefined ? { archived: data.archived } : {}),
+        ...(data.kind !== undefined ? { kind: data.kind } : {}),
         ...(data.taskId !== undefined ? { taskId: data.taskId || null } : {}),
         ...(data.goalId !== undefined ? { goalId: data.goalId || null } : {}),
         ...(data.sprintId !== undefined ? { sprintId: data.sprintId || null } : {}),
@@ -145,8 +147,9 @@ export const noteRoutes: FastifyPluginAsync = async (app) => {
         prisma.task.create({
           data: {
             title,
-            description: `Из заметки «${note.title}»`,
+            description: `${note.kind === "meeting" ? "Из встречи" : "Из заметки"} «${note.title}»`,
             sprintId: note.sprintId,
+            sourceNoteId: note.id,
           },
           include: taskInclude,
         }),

@@ -1,8 +1,12 @@
 import { Bot } from "grammy";
 import {
+  buildDailyReport,
+  buildDailySummary,
   buildGoalsReport,
   buildWeeklyReport,
   calcReleaseReadiness,
+  localDateKey,
+  shiftDateKey,
   TASK_STATUS_LABELS,
 } from "@po-panel/shared";
 import { api } from "./api";
@@ -26,6 +30,7 @@ const HELP = [
   "",
   "Команды:",
   "/digest — сводка на сегодня",
+  "/daily — сводка по вчерашним встречам и задачам из них",
   "/report — недельный отчёт для руководителя кластера",
   "/goals — отчёт по целям",
   "/releases — риски релизов",
@@ -34,7 +39,16 @@ const HELP = [
   "",
   "Любой обычный текст (не команда) сохраняется как заметка —",
   "потом из её строк на вкладке «Заметки» можно сделать задачи.",
+  "Сообщение, начинающееся с /meeting, сохраняется как встреча",
+  "(бейдж «Встреча» и блок «Дейли» на вкладке «Заметки»).",
 ].join("\n");
+
+function autoTitle(prefix: string, now: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${prefix} ${pad(now.getDate())}.${pad(now.getMonth() + 1)} ${pad(
+    now.getHours(),
+  )}:${pad(now.getMinutes())}`;
+}
 
 bot.command("start", (ctx) => ctx.reply(HELP));
 bot.command("help", (ctx) => ctx.reply(HELP));
@@ -43,6 +57,40 @@ bot.command("chatid", (ctx) => ctx.reply(`ID этого чата: ${ctx.chat.id}
 bot.command("digest", async (ctx) => {
   const [sprints, tasks] = await Promise.all([api.sprints(), api.tasks()]);
   await ctx.reply(buildDigest({ sprints, tasks, now: new Date() }));
+});
+
+bot.command("daily", async (ctx) => {
+  const [notes, tasks] = await Promise.all([api.notes(), api.tasks()]);
+  const arg = (ctx.match ?? "").trim();
+  const dateKey = /^\d{4}-\d{2}-\d{2}$/.test(arg)
+    ? arg
+    : shiftDateKey(localDateKey(new Date()), -1);
+  const summary = buildDailySummary(notes, tasks, dateKey);
+  await ctx.reply(buildDailyReport(summary));
+});
+
+bot.command("meeting", async (ctx) => {
+  const text = (ctx.match ?? "").trim();
+  if (text.length === 0) {
+    await ctx.reply(
+      "Напиши текст встречи после команды, например:\n/meeting\nОбсудили релиз 1.0\nНужно уточнить сроки ПСИ",
+    );
+    return;
+  }
+
+  const now = new Date();
+  const title = autoTitle("Встреча", now);
+
+  try {
+    const note = await api.createNote({ title, body: text, kind: "meeting" });
+    const lineCount = text.split("\n").filter((line) => line.trim()).length;
+    await ctx.reply(
+      `📅 Встреча «${note.title}» сохранена (${lineCount} строк).\nСтроки можно превратить в задачи на вкладке «Заметки», а утром пришлю её в «Дейли».`,
+    );
+  } catch (error) {
+    console.error("Не удалось сохранить встречу:", error);
+    await ctx.reply("Не удалось сохранить встречу — проверь, запущен ли API.");
+  }
 });
 
 bot.command("report", async (ctx) => {
@@ -104,11 +152,7 @@ bot.on("message:text", async (ctx) => {
   const text = ctx.message.text.trim();
   if (text.length === 0) return;
 
-  const now = new Date();
-  const pad = (value: number) => String(value).padStart(2, "0");
-  const title = `Заметка ${pad(now.getDate())}.${pad(now.getMonth() + 1)} ${pad(
-    now.getHours(),
-  )}:${pad(now.getMinutes())}`;
+  const title = autoTitle("Заметка", new Date());
 
   try {
     const note = await api.createNote({ title, body: text });

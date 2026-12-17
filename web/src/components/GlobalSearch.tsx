@@ -128,7 +128,12 @@ export default function GlobalSearch({ onNavigate }: GlobalSearchProps) {
                   onClick={() => go("notes")}
                 >
                   <span>{note.title}</span>
-                  {note.archived && <span className="badge badge-muted">Архив</span>}
+                  <span className="search-result-badges">
+                    {note.kind === "meeting" && (
+                      <span className="badge badge-meeting">Встреча</span>
+                    )}
+                    {note.archived && <span className="badge badge-muted">Архив</span>}
+                  </span>
                 </button>
               ))}
             </div>

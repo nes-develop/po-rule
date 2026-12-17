@@ -2,6 +2,7 @@ import type {
   AppSettings,
   Goal,
   Note,
+  NoteKind,
   Release,
   Sprint,
   TaskWithRelations,
@@ -24,7 +25,13 @@ export const api = {
   tasks: () => get<TaskWithRelations[]>("/api/tasks"),
   releases: () => get<Release[]>("/api/releases"),
   goals: () => get<Goal[]>("/api/goals"),
-  createNote: async (data: { title: string; body: string; tags?: string[] }): Promise<Note> => {
+  notes: () => get<Note[]>("/api/notes"),
+  createNote: async (data: {
+    title: string;
+    body: string;
+    tags?: string[];
+    kind?: NoteKind;
+  }): Promise<Note> => {
     const response = await fetch(`${API_URL}/api/notes`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

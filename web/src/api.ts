@@ -6,6 +6,7 @@ import type {
   HealthResponse,
   MilestoneKey,
   Note,
+  NoteKind,
   Priority,
   Release,
   ReleaseStatus,
@@ -89,6 +90,7 @@ export interface NoteInput {
   body?: string;
   tags?: string[];
   archived?: boolean;
+  kind?: NoteKind;
   taskId?: string | null;
   goalId?: string | null;
   sprintId?: string | null;

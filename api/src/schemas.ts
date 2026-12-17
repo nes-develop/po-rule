@@ -118,6 +118,7 @@ export const noteCreateSchema = z.object({
   body: z.string().optional(),
   tags: z.array(z.string().trim().min(1)).optional(),
   archived: z.boolean().optional(),
+  kind: z.enum(["note", "meeting"]).optional(),
   taskId: z.string().nullable().optional(),
   goalId: z.string().nullable().optional(),
   sprintId: z.string().nullable().optional(),

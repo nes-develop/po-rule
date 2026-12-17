@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import type {
   GoalStatus,
+  NoteKind,
   ReleaseStatus,
   SearchResults,
   TaskStatus,
@@ -56,6 +57,7 @@ export const searchRoutes: FastifyPluginAsync = async (app) => {
               .map((tag) => tag.trim())
               .filter((tag) => tag.length > 0),
             archived: note.archived,
+            kind: note.kind as NoteKind,
           })),
         goals: goals
           .filter((goal) => has(goal.title, goal.description))

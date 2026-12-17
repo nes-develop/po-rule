@@ -81,6 +81,8 @@ export interface Task {
   updatedAt: string;
   /** Когда перевели в "Готово" (ISO), null — ещё не закрыта. */
   completedAt: string | null;
+  /** Из какой заметки/встречи создана задача (строка при конвертации). */
+  sourceNoteId: string | null;
 }
 
 /** Краткая информация о задаче — для блокеров и связанных задач. */
@@ -329,6 +331,9 @@ export interface Goal {
   updates: GoalUpdate[];
 }
 
+/** Тип заметки: обычная заметка или заметка со встречи (из Telegram /meeting). */
+export type NoteKind = "note" | "meeting";
+
 export interface Note {
   id: string;
   title: string;
@@ -336,6 +341,8 @@ export interface Note {
   tags: string[];
   /** В архиве — скрыта из основного списка, но не удалена. */
   archived: boolean;
+  /** "meeting" — заметка со встречи, помечается бейджем и попадает в «Дейли». */
+  kind: NoteKind;
   createdAt: string;
   updatedAt: string;
   taskId: string | null;
@@ -359,7 +366,14 @@ export interface ApiError {
 export interface SearchResults {
   query: string;
   tasks: { id: string; title: string; status: TaskStatus; sprintId: string | null }[];
-  notes: { id: string; title: string; body: string; tags: string[]; archived: boolean }[];
+  notes: {
+    id: string;
+    title: string;
+    body: string;
+    tags: string[];
+    archived: boolean;
+    kind: NoteKind;
+  }[];
   goals: { id: string; title: string; status: GoalStatus; progress: number }[];
   releases: {
     id: string;
@@ -466,9 +480,127 @@ export function calcSprintProgress(
 // Отчёт по целям
 // ---------------------------------------------------------------------------
 
+/** Локальная дата в формате YYYY-MM-DD (без UTC-сдвигов). */
+export function localDateKey(date: Date = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Сдвинуть дату YYYY-MM-DD на N дней (например, -1 — вчера). */
+export function shiftDateKey(dateKey: string, days: number): string {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const date = new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1);
+  date.setDate(date.getDate() + days);
+  return localDateKey(date);
+}
+
+export interface DailyDiscussionItem {
+  noteId: string;
+  noteTitle: string;
+  lineIndex: number;
+  text: string;
+}
+
+export interface DailySummary {
+  /** Дата в формате YYYY-MM-DD, за которую собрана сводка. */
+  date: string;
+  /** Встречи за эту дату (заметки с kind = "meeting"). */
+  meetings: Note[];
+  /** Задачи, созданные из строк этих встреч. */
+  tasks: TaskWithRelations[];
+  /** Неразобранные строки встреч — что ещё обсудить / превратить в задачи. */
+  discussion: DailyDiscussionItem[];
+}
+
+/**
+ * Сводка «Дейли» за дату: вчерашние встречи, задачи из них и неразобранные строки.
+ * Используется на странице «Заметки» и в Telegram (/daily и утренний дайджест).
+ */
+export function buildDailySummary(
+  notes: Note[],
+  tasks: TaskWithRelations[],
+  dateKey: string,
+): DailySummary {
+  const meetings = notes
+    .filter(
+      (note) => note.kind === "meeting" && localDateKey(new Date(note.createdAt)) === dateKey,
+    )
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+  const meetingIds = new Set(meetings.map((meeting) => meeting.id));
+  const relatedTasks = tasks.filter(
+    (task) => task.sourceNoteId !== null && meetingIds.has(task.sourceNoteId),
+  );
+
+  const discussion: DailyDiscussionItem[] = [];
+  for (const meeting of meetings) {
+    meeting.body.split("\n").forEach((line, lineIndex) => {
+      if (line.trim().length > 0) {
+        discussion.push({
+          noteId: meeting.id,
+          noteTitle: meeting.title,
+          lineIndex,
+          text: line.trim(),
+        });
+      }
+    });
+  }
+
+  return { date: dateKey, meetings, tasks: relatedTasks, discussion };
+}
+
 function formatDateRu(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`;
+}
+
+function formatTimeRu(iso: string): string {
+  const date = new Date(iso);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/**
+ * Текст «Дейли» для Telegram: встречи за дату, задачи из них и что обсудить.
+ */
+export function buildDailyReport(summary: DailySummary): string {
+  const dateRu = formatDateKeyRu(summary.date);
+  const lines: string[] = [`Дейли на ${dateRu}`];
+
+  lines.push("", `Встречи (${summary.meetings.length}):`);
+  if (summary.meetings.length === 0) {
+    lines.push("• Встреч не было.");
+  } else {
+    for (const meeting of summary.meetings) {
+      lines.push(`• ${meeting.title} (${formatTimeRu(meeting.createdAt)})`);
+      const bodyLines = meeting.body.split("\n").filter((line) => line.trim().length > 0);
+      for (const line of bodyLines.slice(0, 8)) {
+        lines.push(`  – ${line.trim()}`);
+      }
+      if (bodyLines.length > 8) lines.push(`  … ещё строк: ${bodyLines.length - 8}`);
+    }
+  }
+
+  lines.push("", `Задачи из встреч (${summary.tasks.length}):`);
+  if (summary.tasks.length === 0) {
+    lines.push("• Задач пока нет — строки ещё не разобраны.");
+  } else {
+    for (const task of summary.tasks) {
+      const assignee = task.assignee ? `, ${task.assignee}` : "";
+      lines.push(`• ${task.title} — ${TASK_STATUS_LABELS[task.status]}${assignee}`);
+    }
+  }
+
+  lines.push("", `Что обсудить (${summary.discussion.length}):`);
+  if (summary.discussion.length === 0) {
+    lines.push("• Всё разобрано.");
+  } else {
+    for (const item of summary.discussion) {
+      lines.push(`• ${item.text}`);
+    }
+  }
+
+  return lines.join("\n");
 }
 
 function formatDateKeyRu(value: string): string {

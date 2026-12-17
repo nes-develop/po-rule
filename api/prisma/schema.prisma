@@ -67,6 +67,8 @@ model Note {
   tags      String   @default("")
   /// В архиве — заметка скрыта из основного списка, но не удалена.
   archived  Boolean  @default(false)
+  /// "note" — обычная заметка, "meeting" — заметка со встречи (из /meeting).
+  kind      String   @default("note")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -76,6 +78,8 @@ model Note {
   goal     Goal?   @relation(fields: [goalId], references: [id], onDelete: SetNull)
   sprintId String?
   sprint   Sprint? @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  /// Задачи, созданные из строк этой заметки/встречи.
+  createdTasks Task[] @relation("NoteCreatedTasks")
 }
 
 /// Задача на доске.
@@ -89,6 +93,9 @@ model Task {
   dueDate     String? // YYYY-MM-DD
   sprintId    String?
   sprint      Sprint?   @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  /// Заметка или встреча, из строки которой создана задача.
+  sourceNoteId String?
+  sourceNote   Note?    @relation("NoteCreatedTasks", fields: [sourceNoteId], references: [id], onDelete: SetNull)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   /// Когда задачу перевели в "Готово"; null — ещё не закрыта.

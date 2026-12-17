@@ -1,5 +1,11 @@
 import type { Bot } from "grammy";
-import { buildWeeklyReport } from "@po-panel/shared";
+import {
+  buildDailyReport,
+  buildDailySummary,
+  buildWeeklyReport,
+  localDateKey,
+  shiftDateKey,
+} from "@po-panel/shared";
 import { api } from "./api";
 import {
   buildBlockersAlert,
@@ -79,9 +85,20 @@ export async function runTick(
   if (hhmm === settings.digestTime && state.lastDigestDate !== today) {
     state.lastDigestDate = today;
 
-    const [sprints, releases] = await Promise.all([api.sprints(), api.releases()]);
+    const [sprints, releases, notes] = await Promise.all([
+      api.sprints(),
+      api.releases(),
+      api.notes(),
+    ]);
 
     await send(bot, chatId, buildDigest({ sprints, tasks, now }));
+
+    // Утром собираем «Дейли» из вчерашних встреч — если они были.
+    const yesterday = shiftDateKey(localDateKey(now), -1);
+    const daily = buildDailySummary(notes, tasks, yesterday);
+    if (daily.meetings.length > 0) {
+      await send(bot, chatId, buildDailyReport(daily));
+    }
 
     const risks = buildReleaseRisks(releases, settings, now);
     if (risks) await send(bot, chatId, risks);

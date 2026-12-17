@@ -3,6 +3,7 @@ import type {
   GoalStatus,
   MilestoneKey,
   Note as SharedNote,
+  NoteKind,
   Priority,
   Release as SharedRelease,
   ReleaseStatus,
@@ -80,6 +81,7 @@ export function toTask(row: TaskRow): TaskWithRelations {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     completedAt: row.completedAt ? row.completedAt.toISOString() : null,
+    sourceNoteId: row.sourceNoteId,
   };
 
   return {
@@ -145,6 +147,7 @@ export function toNote(row: NoteRow): SharedNote {
       .map((tag) => tag.trim())
       .filter((tag) => tag.length > 0),
     archived: row.archived,
+    kind: row.kind as NoteKind,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     taskId: row.taskId,
