@@ -5,6 +5,8 @@ import {
   buildGoalsReport,
   buildWeeklyReport,
   calcReleaseReadiness,
+  extractHashtags,
+  getMeetingType,
   TASK_STATUS_LABELS,
 } from "@po-panel/shared";
 import { api } from "./api";
@@ -29,6 +31,7 @@ const HELP = [
   "Команды:",
   "/digest — сводка на сегодня",
   "/daily [ДД.ММ.ГГГГ] — сводка по встречам и задачам за дату (без даты — вчера)",
+  "/meeting [#тип] + текст — сохранить встречу (можно многострочно)",
   "/report — недельный отчёт для руководителя кластера",
   "/goals — отчёт по целям",
   "/releases — риски релизов",
@@ -37,8 +40,14 @@ const HELP = [
   "",
   "Любой обычный текст (не команда) сохраняется как заметка —",
   "потом из её строк на вкладке «Заметки» можно сделать задачи.",
-  "Сообщение, начинающееся с /meeting, сохраняется как встреча",
-  "(бейдж «Встреча» и блок «Дейли» на вкладке «Заметки»).",
+  "",
+  "Встречи сохраняются на вкладке «Встречи» (разделы «Дейли», «Активные», «Архив»).",
+  "Хэштеги-типы встреч: #дейли, #планирование, #груминг,",
+  "#синк-аналитиков, #синк-кластера. Остальные хэштеги (#релиз) — обычные теги.",
+  "Пример: /meeting #груминг",
+  "Обсудили бэклог",
+  "Разбить эпик на задачи",
+  "Без хэштега встреча останется без типа — тег можно добавить в панели кнопкой ✎.",
 ].join("\n");
 
 function autoTitle(prefix: string, now: Date): string {
@@ -74,19 +83,25 @@ bot.command("meeting", async (ctx) => {
   const text = (ctx.match ?? "").trim();
   if (text.length === 0) {
     await ctx.reply(
-      "Напиши текст встречи после команды, например:\n/meeting\nОбсудили релиз 1.0\nНужно уточнить сроки ПСИ",
+      "Напиши текст встречи после команды, например:\n/meeting #груминг\nОбсудили бэклог\nНужно уточнить сроки ПСИ",
     );
     return;
   }
 
+  const { tags, body } = extractHashtags(text);
   const now = new Date();
   const title = autoTitle("Встреча", now);
+  const meetingType = getMeetingType(tags);
+  const tagLine = tags.length > 0 ? `Теги: ${tags.map((tag) => `#${tag}`).join(" ")}\n` : "";
 
   try {
-    const note = await api.createNote({ title, body: text, kind: "meeting" });
-    const lineCount = text.split("\n").filter((line) => line.trim()).length;
+    const note = await api.createNote({ title, body, tags, kind: "meeting" });
+    const lineCount = body.split("\n").filter((line) => line.trim()).length;
     await ctx.reply(
-      `📅 Встреча «${note.title}» сохранена (${lineCount} строк).\nСтроки можно превратить в задачи на вкладке «Заметки», а утром пришлю её в «Дейли».`,
+      `📅 Встреча «${note.title}» сохранена (${lineCount} строк).\n` +
+        (meetingType ? `Тип: ${meetingType.label}.\n` : "") +
+        tagLine +
+        "Строки можно превратить в задачи на вкладке «Встречи», а утром пришлю её в «Дейли».",
     );
   } catch (error) {
     console.error("Не удалось сохранить встречу:", error);
@@ -153,13 +168,17 @@ bot.on("message:text", async (ctx) => {
   const text = ctx.message.text.trim();
   if (text.length === 0) return;
 
+  const { tags, body } = extractHashtags(text);
   const title = autoTitle("Заметка", new Date());
+  const tagLine = tags.length > 0 ? `Теги: ${tags.map((tag) => `#${tag}`).join(" ")}\n` : "";
 
   try {
-    const note = await api.createNote({ title, body: text });
-    const lineCount = text.split("\n").filter((line) => line.trim()).length;
+    const note = await api.createNote({ title, body, tags });
+    const lineCount = body.split("\n").filter((line) => line.trim()).length;
     await ctx.reply(
-      `📝 Заметка «${note.title}» сохранена (${lineCount} строк).\nОткрой вкладку «Заметки» в PO-панели — из строк можно делать задачи.`,
+      `📝 Заметка «${note.title}» сохранена (${lineCount} строк).\n` +
+        tagLine +
+        "Открой вкладку «Заметки» в PO-панели — из строк можно делать задачи.",
     );
   } catch (error) {
     console.error("Не удалось сохранить заметку:", error);

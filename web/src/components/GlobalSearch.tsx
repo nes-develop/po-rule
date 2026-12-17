@@ -3,6 +3,7 @@ import {
   GOAL_STATUS_LABELS,
   RELEASE_STATUS_LABELS,
   TASK_STATUS_LABELS,
+  getMeetingType,
   type SearchResults,
 } from "@shared";
 import { api } from "../api";
@@ -120,22 +121,32 @@ export default function GlobalSearch({ onNavigate }: GlobalSearchProps) {
 
           {!loading && results && results.notes.length > 0 && (
             <div className="search-group">
-              <div className="search-group-title">Заметки</div>
-              {results.notes.map((note) => (
-                <button
-                  key={note.id}
-                  className="search-result"
-                  onClick={() => go("notes")}
-                >
-                  <span>{note.title}</span>
-                  <span className="search-result-badges">
-                    {note.kind === "meeting" && (
-                      <span className="badge badge-meeting">Встреча</span>
-                    )}
-                    {note.archived && <span className="badge badge-muted">Архив</span>}
-                  </span>
-                </button>
-              ))}
+              <div className="search-group-title">Заметки и встречи</div>
+              {results.notes.map((note) => {
+                const meetingType =
+                  note.kind === "meeting" ? getMeetingType(note.tags) : null;
+                return (
+                  <button
+                    key={note.id}
+                    className="search-result"
+                    onClick={() => go(note.kind === "meeting" ? "meetings" : "notes")}
+                  >
+                    <span>{note.title}</span>
+                    <span className="search-result-badges">
+                      {meetingType ? (
+                        <span
+                          className={`badge badge-meeting-type badge-meeting-${meetingType.key}`}
+                        >
+                          {meetingType.label}
+                        </span>
+                      ) : note.kind === "meeting" ? (
+                        <span className="badge badge-meeting">Встреча</span>
+                      ) : null}
+                      {note.archived && <span className="badge badge-muted">Архив</span>}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           )}
 

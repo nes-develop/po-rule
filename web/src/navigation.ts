@@ -5,6 +5,7 @@ export type Tab =
   | "releases"
   | "goals"
   | "notes"
+  | "meetings"
   | "report"
   | "settings"
   | "about";

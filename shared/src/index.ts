@@ -334,6 +334,68 @@ export interface Goal {
 /** Тип заметки: обычная заметка или заметка со встречи (из Telegram /meeting). */
 export type NoteKind = "note" | "meeting";
 
+/** Предустановленные типы периодичных встреч (хэштеги). */
+export type MeetingTypeKey =
+  | "daily"
+  | "planning"
+  | "grooming"
+  | "analyst_sync"
+  | "cluster_sync";
+
+export interface MeetingTypeInfo {
+  key: MeetingTypeKey;
+  /** Хэштег без #, который хранится в тегах заметки. */
+  tag: string;
+  label: string;
+}
+
+export const MEETING_TYPES: MeetingTypeInfo[] = [
+  { key: "daily", tag: "дейли", label: "Дейли" },
+  { key: "planning", tag: "планирование", label: "Планирование" },
+  { key: "grooming", tag: "груминг", label: "Груминг" },
+  { key: "analyst_sync", tag: "синк-аналитиков", label: "Синк аналитиков" },
+  { key: "cluster_sync", tag: "синк-кластера", label: "Синк кластера" },
+];
+
+/** Нормализует тег: убирает # и пробелы, приводит к нижнему регистру. */
+export function normalizeTag(tag: string): string {
+  return tag.trim().replace(/^#+/, "").trim().toLowerCase();
+}
+
+/** Находит тип встречи по тегам (если среди них есть один из предустановленных). */
+export function getMeetingType(tags: string[]): MeetingTypeInfo | null {
+  const normalized = new Set(tags.map(normalizeTag));
+  return MEETING_TYPES.find((type) => normalized.has(type.tag)) ?? null;
+}
+
+/**
+ * Вытаскивает хэштеги (#груминг, #релиз) из текста: возвращает теги без #
+ * и очищенный текст (строки без хэштегов, пустые строки убираются).
+ */
+export function extractHashtags(text: string): { tags: string[]; body: string } {
+  const tags: string[] = [];
+  const seen = new Set<string>();
+  // Хэштег начинается с буквы или подчёркивания — чтобы «#1» не стал тегом.
+  const hashtagRe = /#([\p{L}_][\p{L}\p{N}_-]*)/gu;
+
+  const withoutTags = text.replace(hashtagRe, (_match, rawTag: string) => {
+    const tag = normalizeTag(rawTag);
+    if (tag.length > 0 && !seen.has(tag)) {
+      seen.add(tag);
+      tags.push(tag);
+    }
+    return "";
+  });
+
+  const body = withoutTags
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+$/g, "").replace(/^[ \t]+/g, ""))
+    .filter((line) => line.length > 0)
+    .join("\n");
+
+  return { tags, body };
+}
+
 export interface Note {
   id: string;
   title: string;
@@ -572,7 +634,9 @@ export function buildDailyReport(summary: DailySummary): string {
     lines.push("• Встреч не было.");
   } else {
     for (const meeting of summary.meetings) {
-      lines.push(`• ${meeting.title} (${formatTimeRu(meeting.createdAt)})`);
+      const type = getMeetingType(meeting.tags);
+      const typeLabel = type ? `${type.label} · ` : "";
+      lines.push(`• ${meeting.title} (${formatTimeRu(meeting.createdAt)}) — ${typeLabel}встреча`);
       const bodyLines = meeting.body.split("\n").filter((line) => line.trim().length > 0);
       for (const line of bodyLines.slice(0, 8)) {
         lines.push(`  – ${line.trim()}`);

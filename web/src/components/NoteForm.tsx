@@ -1,11 +1,21 @@
 import { useState, type FormEvent } from "react";
-import type { Goal, Note, Sprint, TaskWithRelations } from "@shared";
+import {
+  MEETING_TYPES,
+  normalizeTag,
+  type Goal,
+  type Note,
+  type NoteKind,
+  type Sprint,
+  type TaskWithRelations,
+} from "@shared";
 import { api, type NoteInput } from "../api";
 import Modal from "./Modal";
 
 interface NoteFormProps {
   /** null — создаём новую заметку. */
   note: Note | null;
+  /** Тип для новой записи: обычная заметка или встреча. */
+  kind?: NoteKind;
   goals: Goal[];
   sprints: Sprint[];
   tasks: TaskWithRelations[];
@@ -13,15 +23,27 @@ interface NoteFormProps {
   onSaved: () => void;
 }
 
-/** Форма создания/редактирования заметки: текст, теги, привязки. */
+function parseTagsInput(value: string): string[] {
+  const result: string[] = [];
+  for (const raw of value.split(",")) {
+    const tag = normalizeTag(raw);
+    if (tag.length > 0 && !result.includes(tag)) result.push(tag);
+  }
+  return result;
+}
+
+/** Форма создания/редактирования заметки или встречи: текст, теги, привязки. */
 export default function NoteForm({
   note,
+  kind = "note",
   goals,
   sprints,
   tasks,
   onClose,
   onSaved,
 }: NoteFormProps) {
+  const effectiveKind = note?.kind ?? kind;
+  const isMeeting = effectiveKind === "meeting";
   const [title, setTitle] = useState(note?.title ?? "");
   const [body, setBody] = useState(note?.body ?? "");
   const [tags, setTags] = useState(note ? note.tags.join(", ") : "");
@@ -31,6 +53,15 @@ export default function NoteForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const currentTags = parseTagsInput(tags);
+
+  function togglePresetTag(tag: string) {
+    const next = currentTags.includes(tag)
+      ? currentTags.filter((item) => item !== tag)
+      : [...currentTags, tag];
+    setTags(next.join(", "));
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSaving(true);
@@ -39,10 +70,8 @@ export default function NoteForm({
       const payload: NoteInput = {
         title: title.trim(),
         body,
-        tags: tags
-          .split(",")
-          .map((tag) => tag.trim())
-          .filter((tag) => tag.length > 0),
+        tags: parseTagsInput(tags),
+        kind: effectiveKind,
         goalId: goalId || null,
         sprintId: sprintId || null,
         taskId: taskId || null,
@@ -62,7 +91,18 @@ export default function NoteForm({
   }
 
   return (
-    <Modal title={note ? "Редактировать заметку" : "Новая заметка"} onClose={onClose}>
+    <Modal
+      title={
+        isMeeting
+          ? note
+            ? "Редактировать встречу"
+            : "Новая встреча"
+          : note
+            ? "Редактировать заметку"
+            : "Новая заметка"
+      }
+      onClose={onClose}
+    >
       <form className="form" onSubmit={handleSubmit}>
         <label className="field">
           <span>Заголовок *</span>
@@ -76,17 +116,46 @@ export default function NoteForm({
         </label>
 
         <label className="field">
-          <span>Текст заметки</span>
+          <span>{isMeeting ? "Текст встречи" : "Текст заметки"}</span>
           <textarea
             value={body}
             onChange={(event) => setBody(event.target.value)}
             rows={8}
-            placeholder={"Каждая строка — отдельный пункт.\nЛюбую строку можно будет превратить в задачу."}
+            placeholder={
+              isMeeting
+                ? "Что обсудили — каждая строка отдельным пунктом.\nЛюбую строку можно превратить в задачу."
+                : "Каждая строка — отдельный пункт.\nЛюбую строку можно будет превратить в задачу."
+            }
           />
         </label>
 
+        {isMeeting && (
+          <div className="field">
+            <span>Тип встречи (хэштег-бейдж)</span>
+            <div className="tag-presets">
+              {MEETING_TYPES.map((type) => {
+                const active = currentTags.includes(type.tag);
+                return (
+                  <button
+                    key={type.key}
+                    type="button"
+                    className={active ? "filter-chip filter-chip-active" : "filter-chip"}
+                    onClick={() => togglePresetTag(type.tag)}
+                  >
+                    #{type.tag}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="muted field-hint">
+              Нажми, чтобы добавить или убрать тип. Без тега встреча останется просто
+              «Встреча» — хэштег можно добавить в любой момент здесь или в поле тегов.
+            </span>
+          </div>
+        )}
+
         <label className="field">
-          <span>Теги (через запятую)</span>
+          <span>{isMeeting ? "Теги / хэштеги (через запятую)" : "Теги (через запятую)"}</span>
           <input
             value={tags}
             onChange={(event) => setTags(event.target.value)}

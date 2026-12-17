@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from "fastify";
+import { normalizeTag } from "@po-panel/shared";
 import { prisma } from "../db";
 import {
   convertLineSchema,
@@ -30,10 +31,12 @@ async function validateLinks(data: {
 }
 
 function joinTags(tags: string[]): string {
-  return tags
-    .map((tag) => tag.trim())
-    .filter((tag) => tag.length > 0)
-    .join(",");
+  const normalized: string[] = [];
+  for (const raw of tags) {
+    const tag = normalizeTag(raw);
+    if (tag.length > 0 && !normalized.includes(tag)) normalized.push(tag);
+  }
+  return normalized.join(",");
 }
 
 /** CRUD заметок: /api/notes */

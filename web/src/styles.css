@@ -1217,6 +1217,119 @@ code {
   color: #2dd4bf;
 }
 
+.badge-meeting-type {
+  font-weight: 600;
+}
+
+.badge-meeting-daily {
+  background: rgba(96, 165, 250, 0.16);
+  color: #60a5fa;
+}
+
+.badge-meeting-planning {
+  background: rgba(167, 139, 250, 0.16);
+  color: #a78bfa;
+}
+
+.badge-meeting-grooming {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fbbf24;
+}
+
+.badge-meeting-analyst_sync {
+  background: rgba(52, 211, 153, 0.16);
+  color: #34d399;
+}
+
+.badge-meeting-cluster_sync {
+  background: rgba(244, 114, 182, 0.16);
+  color: #f472b6;
+}
+
+.badge-clickable {
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  line-height: inherit;
+}
+
+.badge-clickable:hover {
+  filter: brightness(1.15);
+}
+
+.badge-active {
+  outline: 1px solid currentColor;
+  outline-offset: 1px;
+}
+
+.meetings-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.filter-chip {
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.filter-chip:hover {
+  color: var(--text);
+  border-color: var(--text-muted);
+}
+
+.filter-chip-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.filter-chip-active:hover {
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.meetings-filter-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tag-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.field-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.daily-discussion-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .note-meeting-card {
   border-left: 3px solid #2dd4bf;
 }
@@ -1282,5 +1395,19 @@ code {
 
   .daily-grid {
     grid-template-columns: 1fr;
+  }
+
+  .meetings-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .meetings-filter-right {
+    width: 100%;
+  }
+
+  .meetings-filter-right .search-input {
+    flex: 1;
+    min-width: 0;
   }
 }
