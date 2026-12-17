@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import {
+  GOAL_STATUS_LABELS,
   MEETING_TYPES,
   normalizeTag,
   type Goal,
@@ -54,6 +55,19 @@ export default function NoteForm({
   const [error, setError] = useState<string | null>(null);
 
   const currentTags = parseTagsInput(tags);
+
+  // Для новых привязок показываем только актуальное; уже выбранную закрытую
+  // запись оставляем в списке с пометкой, чтобы её можно было увидеть и отвязать.
+  const activeGoals = goals.filter(
+    (goal) =>
+      (goal.status !== "done" && goal.status !== "cancelled") || goal.id === goalId,
+  );
+  const openSprints = sprints.filter(
+    (sprint) => sprint.closedAt === null || sprint.id === sprintId,
+  );
+  const activeTasks = tasks.filter(
+    (task) => task.status !== "done" || task.id === taskId,
+  );
 
   function togglePresetTag(tag: string) {
     const next = currentTags.includes(tag)
@@ -168,9 +182,12 @@ export default function NoteForm({
             <span>Цель</span>
             <select value={goalId} onChange={(event) => setGoalId(event.target.value)}>
               <option value="">— не привязана —</option>
-              {goals.map((goal) => (
+              {activeGoals.map((goal) => (
                 <option key={goal.id} value={goal.id}>
                   {goal.title}
+                  {goal.status === "done" || goal.status === "cancelled"
+                    ? ` (${GOAL_STATUS_LABELS[goal.status].toLowerCase()})`
+                    : ""}
                 </option>
               ))}
             </select>
@@ -180,9 +197,10 @@ export default function NoteForm({
             <span>Спринт</span>
             <select value={sprintId} onChange={(event) => setSprintId(event.target.value)}>
               <option value="">— не привязана —</option>
-              {sprints.map((sprint) => (
+              {openSprints.map((sprint) => (
                 <option key={sprint.id} value={sprint.id}>
                   {sprint.name}
+                  {sprint.closedAt ? " (закрыт)" : ""}
                 </option>
               ))}
             </select>
@@ -193,13 +211,20 @@ export default function NoteForm({
           <span>Задача</span>
           <select value={taskId} onChange={(event) => setTaskId(event.target.value)}>
             <option value="">— не привязана —</option>
-            {tasks.map((task) => (
+            {activeTasks.map((task) => (
               <option key={task.id} value={task.id}>
                 {task.title}
+                {task.status === "done" ? " (готова)" : ""}
               </option>
             ))}
           </select>
         </label>
+
+        <p className="muted field-hint">
+          В списках — только активные цели, открытые спринты и незакрытые задачи.
+          Спринт важен для «→ задача»: новая задача из строки попадёт в этот спринт.
+          Уже выбранная закрытая запись остаётся с пометкой, чтобы её можно было отвязать.
+        </p>
 
         {error && <p className="status status-error">{error}</p>}
 

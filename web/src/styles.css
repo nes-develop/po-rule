@@ -1330,6 +1330,21 @@ code {
   gap: 8px;
 }
 
+.meeting-date-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.meeting-date-title {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
 .note-meeting-card {
   border-left: 3px solid #2dd4bf;
 }

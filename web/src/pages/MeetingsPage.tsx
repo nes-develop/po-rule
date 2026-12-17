@@ -29,7 +29,8 @@ export default function MeetingsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [view, setView] = useState<"daily" | "active" | "archive">("daily");
+  // Открываем вкладку на актуальных встречах; «Дейли» — отдельный раздел за вчера.
+  const [view, setView] = useState<"daily" | "active" | "archive">("active");
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<MeetingFilter>("all");
   const [tagFilter, setTagFilter] = useState<string | null>(null);
@@ -132,9 +133,16 @@ export default function MeetingsPage() {
 
   const activeCount = meetings.filter((note) => !note.archived).length;
   const archiveCount = meetings.filter((note) => note.archived).length;
-  const yesterdayKey = shiftDateKey(localDateKey(new Date()), -1);
+  const todayKey = localDateKey(new Date());
+  const yesterdayKey = shiftDateKey(todayKey, -1);
   const hasFilter =
     query.trim().length > 0 || typeFilter !== "all" || tagFilter !== null;
+
+  function dateGroupLabel(dateKey: string): string {
+    if (dateKey === todayKey) return `Сегодня · ${formatDate(dateKey)}`;
+    if (dateKey === yesterdayKey) return `Вчера · ${formatDate(dateKey)}`;
+    return formatDate(dateKey);
+  }
 
   const filteredMeetings = meetings
     .filter((note) => (view === "archive" ? note.archived : !note.archived))
@@ -158,6 +166,18 @@ export default function MeetingsPage() {
         note.tags.some((tag) => tag.toLowerCase().includes(q))
       );
     });
+
+  // Группируем по дате создания: сегодняшние встречи — сверху.
+  const meetingDateGroups = new Map<string, Note[]>();
+  for (const note of filteredMeetings) {
+    const dateKey = localDateKey(new Date(note.createdAt));
+    const group = meetingDateGroups.get(dateKey);
+    if (group) group.push(note);
+    else meetingDateGroups.set(dateKey, [note]);
+  }
+  const groupedMeetings = [...meetingDateGroups.entries()].sort(([a], [b]) =>
+    b.localeCompare(a),
+  );
 
   return (
     <div className="page-section">
@@ -419,6 +439,10 @@ export default function MeetingsPage() {
                     ? "В архиве по текущему фильтру ничего не найдено."
                     : "Архив встреч пуст. Сюда попадают встречи, которые не нужны сейчас."}
                 </p>
+              ) : activeCount === 0 && !hasFilter ? (
+                <p>
+                  Активных встреч нет. Загляни в «Архив» или создай новую встречу.
+                </p>
               ) : meetings.length === 0 ? (
                 <>
                   <p>
@@ -435,20 +459,28 @@ export default function MeetingsPage() {
             </div>
           )}
 
-          {filteredMeetings.map((note) => (
-            <NoteCard
-              key={note.id}
-              note={note}
-              goals={goals}
-              sprints={sprints}
-              tasks={tasks}
-              onConvertLine={(target, lineIndex) => void convertLine(target, lineIndex)}
-              onToggleArchive={(target) => void toggleArchive(target)}
-              onEdit={openEdit}
-              onDelete={(target) => void removeNote(target)}
-              activeTag={tagFilter}
-              onTagClick={selectTag}
-            />
+          {groupedMeetings.map(([dateKey, groupNotes]) => (
+            <div key={dateKey} className="meeting-date-group">
+              <h3 className="meeting-date-title">
+                {dateGroupLabel(dateKey)}
+                <span className="muted"> · {groupNotes.length}</span>
+              </h3>
+              {groupNotes.map((note) => (
+                <NoteCard
+                  key={note.id}
+                  note={note}
+                  goals={goals}
+                  sprints={sprints}
+                  tasks={tasks}
+                  onConvertLine={(target, lineIndex) => void convertLine(target, lineIndex)}
+                  onToggleArchive={(target) => void toggleArchive(target)}
+                  onEdit={openEdit}
+                  onDelete={(target) => void removeNote(target)}
+                  activeTag={tagFilter}
+                  onTagClick={selectTag}
+                />
+              ))}
+            </div>
           ))}
         </>
       )}
