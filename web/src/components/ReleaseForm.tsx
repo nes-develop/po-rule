@@ -195,7 +195,7 @@ export default function ReleaseForm({ release, allTasks, onClose, onSaved }: Rel
                       updateMilestone(index, { done: event.target.checked })
                     }
                   />
-                  <span>Пройдена</span>
+                  <span>Пройден</span>
                 </label>
               </div>
             ))}

@@ -169,13 +169,13 @@ export interface MilestoneStatus {
   label: string;
 }
 
-/** Статус вехи: пройдена / просрочена / сегодня / через N дней / без даты. */
+/** Статус вехи: пройден / просрочен / сегодня / через N дней / без даты. */
 export function calcMilestoneStatus(
   milestone: Pick<ReleaseMilestone, "plannedDate" | "done">,
   now: Date = new Date(),
 ): MilestoneStatus {
   if (milestone.done) {
-    return { state: "done", daysLeft: null, label: "Пройдена" };
+    return { state: "done", daysLeft: null, label: "Пройден" };
   }
   if (!milestone.plannedDate) {
     return { state: "no_date", daysLeft: null, label: "Дата не задана" };
@@ -190,7 +190,7 @@ export function calcMilestoneStatus(
     return {
       state: "overdue",
       daysLeft,
-      label: `Просрочена на ${Math.abs(daysLeft)} дн.`,
+      label: `Просрочен на ${Math.abs(daysLeft)} дн.`,
     };
   }
   if (daysLeft === 0) {
@@ -201,13 +201,10 @@ export function calcMilestoneStatus(
 
 /**
  * Чек-лист, который подставляется по умолчанию при создании релиза.
- * ПСИ — приёмо-сдаточные испытания, ИФТ — интеграционно-функциональное
- * тестирование (регресс). Порядок пунктов = порядок проверок.
+ * НТ, ПСИ и ИФТ (регресс) вынесены в отдельные вехи релиза с датами,
+ * поэтому в чек-листе остались только общие условия готовности.
  */
 export const DEFAULT_RELEASE_CHECKLIST = [
-  "НТ пройдено",
-  "ПСИ пройдены",
-  "ИФТ (регресс) пройден",
   "Критичные баги закрыты",
   "Документация обновлена",
 ];

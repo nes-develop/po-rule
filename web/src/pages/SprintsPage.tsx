@@ -17,6 +17,7 @@ export default function SprintsPage() {
   // "keep" — оставить незакрытые задачи в спринте, "backlog" — в бэклог, иначе id спринта.
   const [moveTarget, setMoveTarget] = useState<string>("backlog");
   const [closing, setClosing] = useState(false);
+  const [view, setView] = useState<"open" | "archive">("open");
 
   const load = useCallback(async () => {
     try {
@@ -86,13 +87,33 @@ export default function SprintsPage() {
     }
   }
 
+  const openSprints = sprints.filter((sprint) => sprint.closedAt === null);
+  const closedSprints = sprints.filter((sprint) => sprint.closedAt !== null);
+  const visibleSprints = view === "archive" ? closedSprints : openSprints;
+
   return (
     <div className="page-section">
       <div className="toolbar">
         <h2>Спринты</h2>
-        <button className="btn" onClick={openCreate}>
-          + Новый спринт
-        </button>
+        <div className="toolbar-right">
+          <div className="segmented">
+            <button
+              className={view === "open" ? "seg-btn seg-btn-active" : "seg-btn"}
+              onClick={() => setView("open")}
+            >
+              Активные ({openSprints.length})
+            </button>
+            <button
+              className={view === "archive" ? "seg-btn seg-btn-active" : "seg-btn"}
+              onClick={() => setView("archive")}
+            >
+              Архив ({closedSprints.length})
+            </button>
+          </div>
+          <button className="btn" onClick={openCreate}>
+            + Новый спринт
+          </button>
+        </div>
       </div>
 
       {error && <p className="status status-error">{error}</p>}
@@ -107,7 +128,17 @@ export default function SprintsPage() {
         </div>
       )}
 
-      {sprints.map((sprint) => {
+      {!loading && sprints.length > 0 && visibleSprints.length === 0 && (
+        <div className="empty">
+          <p>
+            {view === "archive"
+              ? "В архиве пока пусто. Закрытые спринты будут появляться здесь и не будут мешать в активных."
+              : "Активных спринтов нет. Создай новый или загляни в архив закрытых."}
+          </p>
+        </div>
+      )}
+
+      {visibleSprints.map((sprint) => {
         const sprintTasks = tasks.filter((task) => task.sprintId === sprint.id);
         const notDone = sprintTasks.filter((task) => task.status !== "done").length;
         const otherOpenSprints = sprints.filter(

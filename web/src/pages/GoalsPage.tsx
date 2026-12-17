@@ -25,6 +25,7 @@ export default function GoalsPage() {
   const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
   const [copied, setCopied] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [view, setView] = useState<"active" | "closed">("active");
 
   const load = useCallback(async () => {
     try {
@@ -65,6 +66,20 @@ export default function GoalsPage() {
     }
   }
 
+  // Быстрый перевод цели в "Достигнута" (с прогрессом 100%) и возврат в работу.
+  async function toggleDone(goal: Goal) {
+    try {
+      if (goal.status === "done") {
+        await api.updateGoal(goal.id, { status: "active" });
+      } else {
+        await api.updateGoal(goal.id, { status: "done", progress: 100 });
+      }
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
   async function removeGoal(goal: Goal) {
     if (!window.confirm(`Удалить цель «${goal.title}»?`)) return;
     try {
@@ -85,13 +100,37 @@ export default function GoalsPage() {
     setFormOpen(true);
   }
 
+  const activeGoals = goals.filter(
+    (goal) => goal.status === "active" || goal.status === "at_risk",
+  );
+  const closedGoals = goals.filter(
+    (goal) => goal.status === "done" || goal.status === "cancelled",
+  );
+  const visibleGoals = view === "closed" ? closedGoals : activeGoals;
+
   return (
     <div className="page-section">
       <div className="toolbar">
         <h2>Цели</h2>
-        <button className="btn" onClick={openCreate}>
-          + Новая цель
-        </button>
+        <div className="toolbar-right">
+          <div className="segmented">
+            <button
+              className={view === "active" ? "seg-btn seg-btn-active" : "seg-btn"}
+              onClick={() => setView("active")}
+            >
+              Активные ({activeGoals.length})
+            </button>
+            <button
+              className={view === "closed" ? "seg-btn seg-btn-active" : "seg-btn"}
+              onClick={() => setView("closed")}
+            >
+              Закрытые ({closedGoals.length})
+            </button>
+          </div>
+          <button className="btn" onClick={openCreate}>
+            + Новая цель
+          </button>
+        </div>
       </div>
 
       {error && <p className="status status-error">{error}</p>}
@@ -118,7 +157,17 @@ export default function GoalsPage() {
         </div>
       )}
 
-      {goals.map((goal) => {
+      {!loading && goals.length > 0 && visibleGoals.length === 0 && (
+        <div className="empty">
+          <p>
+            {view === "closed"
+              ? "Закрытых целей пока нет. Достигнутые и отменённые цели будут лежать здесь."
+              : "Активных целей нет. Создай новую или загляни в закрытые."}
+          </p>
+        </div>
+      )}
+
+      {visibleGoals.map((goal) => {
         const overdue =
           goal.dueDate !== null &&
           goal.dueDate < todayStr() &&
@@ -181,6 +230,21 @@ export default function GoalsPage() {
               >
                 +10%
               </button>
+              {goal.status === "done" ? (
+                <button
+                  className="btn btn-secondary btn-small"
+                  onClick={() => void toggleDone(goal)}
+                >
+                  ↩ Вернуть в работу
+                </button>
+              ) : (
+                <button
+                  className="btn btn-secondary btn-small"
+                  onClick={() => void toggleDone(goal)}
+                >
+                  ✓ Достигнута
+                </button>
+              )}
             </div>
           </section>
         );
