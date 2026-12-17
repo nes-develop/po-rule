@@ -405,6 +405,8 @@ export interface Note {
   archived: boolean;
   /** "meeting" — заметка со встречи, помечается бейджем и попадает в «Дейли». */
   kind: NoteKind;
+  /** Дата самой встречи YYYY-MM-DD (для kind="meeting"); null — берём дату создания. */
+  meetingDate: string | null;
   createdAt: string;
   updatedAt: string;
   taskId: string | null;
@@ -556,6 +558,13 @@ export function shiftDateKey(dateKey: string, days: number): string {
   return localDateKey(date);
 }
 
+/** Дата встречи YYYY-MM-DD: явная meetingDate или дата создания как запасной вариант. */
+export function getMeetingDateKey(
+  note: Pick<Note, "meetingDate" | "createdAt">,
+): string {
+  return note.meetingDate ?? localDateKey(new Date(note.createdAt));
+}
+
 export interface DailyDiscussionItem {
   noteId: string;
   noteTitle: string;
@@ -564,9 +573,11 @@ export interface DailyDiscussionItem {
 }
 
 export interface DailySummary {
-  /** Дата в формате YYYY-MM-DD, за которую собрана сводка. */
+  /** Дата самого дейли YYYY-MM-DD (на какой день собираем сводку). */
   date: string;
-  /** Встречи за эту дату (заметки с kind = "meeting"). */
+  /** Дата встреч, которые входят в сводку (обычно предыдущий день). */
+  meetingsDate: string;
+  /** Встречи за meetingsDate (заметки с kind = "meeting"). */
   meetings: Note[];
   /** Задачи, созданные из строк этих встреч. */
   tasks: TaskWithRelations[];
@@ -575,17 +586,19 @@ export interface DailySummary {
 }
 
 /**
- * Сводка «Дейли» за дату: вчерашние встречи, задачи из них и неразобранные строки.
- * Используется на странице «Заметки» и в Telegram (/daily и утренний дайджест).
+ * Сводка «Дейли» на дату dailyDate: берём встречи за предыдущий день,
+ * задачи из них и неразобранные строки.
+ * Используется на вкладке «Встречи» и в Telegram (/daily и утренний дайджест).
  */
 export function buildDailySummary(
   notes: Note[],
   tasks: TaskWithRelations[],
-  dateKey: string,
+  dailyDate: string,
 ): DailySummary {
+  const meetingsDate = shiftDateKey(dailyDate, -1);
   const meetings = notes
     .filter(
-      (note) => note.kind === "meeting" && localDateKey(new Date(note.createdAt)) === dateKey,
+      (note) => note.kind === "meeting" && getMeetingDateKey(note) === meetingsDate,
     )
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
@@ -608,7 +621,7 @@ export function buildDailySummary(
     });
   }
 
-  return { date: dateKey, meetings, tasks: relatedTasks, discussion };
+  return { date: dailyDate, meetingsDate, meetings, tasks: relatedTasks, discussion };
 }
 
 function formatDateRu(date: Date): string {
@@ -627,9 +640,10 @@ function formatTimeRu(iso: string): string {
  */
 export function buildDailyReport(summary: DailySummary): string {
   const dateRu = formatDateKeyRu(summary.date);
+  const meetingsDateRu = formatDateKeyRu(summary.meetingsDate);
   const lines: string[] = [`Дейли на ${dateRu}`];
 
-  lines.push("", `Встречи (${summary.meetings.length}):`);
+  lines.push("", `Встречи за ${meetingsDateRu} (${summary.meetings.length}):`);
   if (summary.meetings.length === 0) {
     lines.push("• Встреч не было.");
   } else {

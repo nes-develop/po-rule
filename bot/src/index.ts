@@ -30,7 +30,7 @@ const HELP = [
   "",
   "Команды:",
   "/digest — сводка на сегодня",
-  "/daily [ДД.ММ.ГГГГ] — сводка по встречам и задачам за дату (без даты — вчера)",
+  "/daily [ДД.ММ.ГГГГ] — дейли на дату (без даты — сегодня): вчерашние встречи, задачи из них и что обсудить",
   "/meeting [#тип] + текст — сохранить встречу (можно многострочно)",
   "/report — недельный отчёт для руководителя кластера",
   "/goals — отчёт по целям",
@@ -70,7 +70,7 @@ bot.command("daily", async (ctx) => {
   const dateKey = parseDailyDateArg(ctx.match ?? "", new Date());
   if (!dateKey) {
     await ctx.reply(
-      "Не понял дату. Формат: /daily 18.12.2026, /daily 18.12 или /daily 2026-12-18. Без даты — вчера.",
+      "Не понял дату. Формат: /daily 18.12.2026, /daily 18.12 или /daily 2026-12-18. Без даты — сегодня (встречи за вчера).",
     );
     return;
   }
@@ -95,7 +95,13 @@ bot.command("meeting", async (ctx) => {
   const tagLine = tags.length > 0 ? `Теги: ${tags.map((tag) => `#${tag}`).join(" ")}\n` : "";
 
   try {
-    const note = await api.createNote({ title, body, tags, kind: "meeting" });
+    const note = await api.createNote({
+      title,
+      body,
+      tags,
+      kind: "meeting",
+      meetingDate: localDate(now),
+    });
     const lineCount = body.split("\n").filter((line) => line.trim()).length;
     await ctx.reply(
       `📅 Встреча «${note.title}» сохранена (${lineCount} строк).\n` +

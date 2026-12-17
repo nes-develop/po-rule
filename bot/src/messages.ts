@@ -29,17 +29,13 @@ function makeDateKey(year: number, month: number, day: number): string | null {
 }
 
 /**
- * Разбирает аргумент команды /daily:
- * пусто — вчера, "18.12.2026" / "18.12" — русский формат, "2026-12-18" — ISO.
- * Возвращает YYYY-MM-DD или null для непонятной даты.
+ * Разбирает аргумент команды /daily — дату самого дейли:
+ * пусто — сегодня (внутри будут вчерашние встречи), "18.12.2026" / "18.12" — русский формат,
+ * "2026-12-18" — ISO. Возвращает YYYY-MM-DD или null для непонятной даты.
  */
 export function parseDailyDateArg(arg: string, now: Date = new Date()): string | null {
   const text = arg.trim();
-  if (text.length === 0) {
-    const yesterday = new Date(now);
-    yesterday.setDate(yesterday.getDate() - 1);
-    return localDate(yesterday);
-  }
+  if (text.length === 0) return localDate(now);
 
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
   if (iso) return makeDateKey(Number(iso[1]), Number(iso[2]), Number(iso[3]));

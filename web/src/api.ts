@@ -91,6 +91,7 @@ export interface NoteInput {
   tags?: string[];
   archived?: boolean;
   kind?: NoteKind;
+  meetingDate?: string | null;
   taskId?: string | null;
   goalId?: string | null;
   sprintId?: string | null;

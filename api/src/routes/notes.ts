@@ -66,6 +66,9 @@ export const noteRoutes: FastifyPluginAsync = async (app) => {
         tags: joinTags(data.tags ?? []),
         ...(data.archived !== undefined ? { archived: data.archived } : {}),
         ...(data.kind !== undefined ? { kind: data.kind } : {}),
+        ...(data.meetingDate !== undefined
+          ? { meetingDate: data.meetingDate || null }
+          : {}),
         taskId: data.taskId || null,
         goalId: data.goalId || null,
         sprintId: data.sprintId || null,
@@ -99,6 +102,9 @@ export const noteRoutes: FastifyPluginAsync = async (app) => {
         ...(data.tags !== undefined ? { tags: joinTags(data.tags) } : {}),
         ...(data.archived !== undefined ? { archived: data.archived } : {}),
         ...(data.kind !== undefined ? { kind: data.kind } : {}),
+        ...(data.meetingDate !== undefined
+          ? { meetingDate: data.meetingDate || null }
+          : {}),
         ...(data.taskId !== undefined ? { taskId: data.taskId || null } : {}),
         ...(data.goalId !== undefined ? { goalId: data.goalId || null } : {}),
         ...(data.sprintId !== undefined ? { sprintId: data.sprintId || null } : {}),

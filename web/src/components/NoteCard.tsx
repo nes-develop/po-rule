@@ -1,4 +1,5 @@
 import {
+  getMeetingDateKey,
   getMeetingType,
   normalizeTag,
   type Goal,
@@ -6,6 +7,7 @@ import {
   type Sprint,
   type TaskWithRelations,
 } from "@shared";
+import { formatDate } from "../utils/date";
 
 interface NoteCardProps {
   note: Note;
@@ -63,6 +65,9 @@ export default function NoteCard({
             )}
           </div>
           <p className="muted">
+            {note.kind === "meeting"
+              ? `Дата встречи: ${formatDate(getMeetingDateKey(note))} · `
+              : ""}
             Обновлена: {new Date(note.updatedAt).toLocaleString("ru-RU")}
           </p>
         </div>

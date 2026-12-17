@@ -3,6 +3,7 @@ import {
   MEETING_TYPES,
   TASK_STATUS_LABELS,
   buildDailySummary,
+  getMeetingDateKey,
   getMeetingType,
   localDateKey,
   normalizeTag,
@@ -34,9 +35,8 @@ export default function MeetingsPage() {
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<MeetingFilter>("all");
   const [tagFilter, setTagFilter] = useState<string | null>(null);
-  const [dailyDate, setDailyDate] = useState(() =>
-    shiftDateKey(localDateKey(new Date()), -1),
-  );
+  // Дата самого дейли: по умолчанию сегодня, внутри — встречи за вчера.
+  const [dailyDate, setDailyDate] = useState(() => localDateKey(new Date()));
   const [formOpen, setFormOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
 
@@ -167,10 +167,10 @@ export default function MeetingsPage() {
       );
     });
 
-  // Группируем по дате создания: сегодняшние встречи — сверху.
+  // Группируем по дате встречи (meetingDate): сегодняшние — сверху.
   const meetingDateGroups = new Map<string, Note[]>();
   for (const note of filteredMeetings) {
-    const dateKey = localDateKey(new Date(note.createdAt));
+    const dateKey = getMeetingDateKey(note);
     const group = meetingDateGroups.get(dateKey);
     if (group) group.push(note);
     else meetingDateGroups.set(dateKey, [note]);
@@ -220,7 +220,8 @@ export default function MeetingsPage() {
             <div>
               <h2>Дейли</h2>
               <p className="muted">
-                Встречи за {formatDate(daily.date)}: что обсудили, какие задачи уже
+                Дейли на {formatDate(daily.date)} · встречи за{" "}
+                {formatDate(daily.meetingsDate)}: что обсудили, какие задачи уже
                 появились и что ещё осталось разобрать.
               </p>
             </div>
@@ -249,9 +250,9 @@ export default function MeetingsPage() {
               </button>
               <button
                 className="btn btn-secondary btn-small"
-                onClick={() => setDailyDate(yesterdayKey)}
+                onClick={() => setDailyDate(todayKey)}
               >
-                Вчера
+                Сегодня
               </button>
             </div>
           </div>
@@ -259,10 +260,10 @@ export default function MeetingsPage() {
           <div className="daily-grid">
             <div>
               <h3 className="release-section-title">
-                Встречи ({daily.meetings.length})
+                Встречи за {formatDate(daily.meetingsDate)} ({daily.meetings.length})
               </h3>
               {daily.meetings.length === 0 ? (
-                <p className="muted">Встреч за эту дату не было.</p>
+                <p className="muted">Вчера встреч не было.</p>
               ) : (
                 <div className="daily-list">
                   {daily.meetings.map((meeting) => {

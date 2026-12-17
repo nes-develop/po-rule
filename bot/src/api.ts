@@ -31,6 +31,7 @@ export const api = {
     body: string;
     tags?: string[];
     kind?: NoteKind;
+    meetingDate?: string | null;
   }): Promise<Note> => {
     const response = await fetch(`${API_URL}/api/notes`, {
       method: "POST",

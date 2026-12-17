@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import {
   GOAL_STATUS_LABELS,
   MEETING_TYPES,
+  getMeetingDateKey,
+  localDateKey,
   normalizeTag,
   type Goal,
   type Note,
@@ -48,6 +50,10 @@ export default function NoteForm({
   const [title, setTitle] = useState(note?.title ?? "");
   const [body, setBody] = useState(note?.body ?? "");
   const [tags, setTags] = useState(note ? note.tags.join(", ") : "");
+  const [meetingDate, setMeetingDate] = useState(() => {
+    if (note?.kind === "meeting") return getMeetingDateKey(note);
+    return localDateKey(new Date());
+  });
   const [goalId, setGoalId] = useState(note?.goalId ?? "");
   const [sprintId, setSprintId] = useState(note?.sprintId ?? "");
   const [taskId, setTaskId] = useState(note?.taskId ?? "");
@@ -86,6 +92,7 @@ export default function NoteForm({
         body,
         tags: parseTagsInput(tags),
         kind: effectiveKind,
+        meetingDate: isMeeting ? meetingDate || null : null,
         goalId: goalId || null,
         sprintId: sprintId || null,
         taskId: taskId || null,
@@ -142,6 +149,23 @@ export default function NoteForm({
             }
           />
         </label>
+
+        {isMeeting && (
+          <label className="field">
+            <span>Дата встречи *</span>
+            <input
+              type="date"
+              value={meetingDate}
+              onChange={(event) => setMeetingDate(event.target.value)}
+              required
+            />
+            <span className="muted field-hint">
+              По этой дате встреча попадает в группы «Активных» и в «Дейли» (дейли на
+              сегодня собирает встречи за вчера). Если вносишь встречу задним числом —
+              поставь фактическую дату.
+            </span>
+          </label>
+        )}
 
         {isMeeting && (
           <div className="field">

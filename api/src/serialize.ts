@@ -148,6 +148,7 @@ export function toNote(row: NoteRow): SharedNote {
       .filter((tag) => tag.length > 0),
     archived: row.archived,
     kind: row.kind as NoteKind,
+    meetingDate: row.meetingDate,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     taskId: row.taskId,

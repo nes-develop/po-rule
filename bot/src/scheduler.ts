@@ -3,8 +3,6 @@ import {
   buildDailyReport,
   buildDailySummary,
   buildWeeklyReport,
-  localDateKey,
-  shiftDateKey,
 } from "@po-panel/shared";
 import { api } from "./api";
 import {
@@ -93,9 +91,8 @@ export async function runTick(
 
     await send(bot, chatId, buildDigest({ sprints, tasks, now }));
 
-    // Утром собираем «Дейли» из вчерашних встреч — если они были.
-    const yesterday = shiftDateKey(localDateKey(now), -1);
-    const daily = buildDailySummary(notes, tasks, yesterday);
+    // Утром собираем «Дейли» на сегодня из вчерашних встреч — если они были.
+    const daily = buildDailySummary(notes, tasks, today);
     if (daily.meetings.length > 0) {
       await send(bot, chatId, buildDailyReport(daily));
     }
