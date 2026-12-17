@@ -14,6 +14,45 @@ export function localDate(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** Проверяет дату и возвращает YYYY-MM-DD или null, если дата невалидна. */
+function makeDateKey(year: number, month: number, day: number): string | null {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+  return `${year}-${pad(month)}-${pad(day)}`;
+}
+
+/**
+ * Разбирает аргумент команды /daily:
+ * пусто — вчера, "18.12.2026" / "18.12" — русский формат, "2026-12-18" — ISO.
+ * Возвращает YYYY-MM-DD или null для непонятной даты.
+ */
+export function parseDailyDateArg(arg: string, now: Date = new Date()): string | null {
+  const text = arg.trim();
+  if (text.length === 0) {
+    const yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    return localDate(yesterday);
+  }
+
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+  if (iso) return makeDateKey(Number(iso[1]), Number(iso[2]), Number(iso[3]));
+
+  const full = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(text);
+  if (full) return makeDateKey(Number(full[3]), Number(full[2]), Number(full[1]));
+
+  const short = /^(\d{1,2})\.(\d{1,2})$/.exec(text);
+  if (short) return makeDateKey(now.getFullYear(), Number(short[2]), Number(short[1]));
+
+  return null;
+}
+
 export function formatDate(date: string): string {
   const [year, month, day] = date.split("-");
   return year && month && day ? `${day}.${month}.${year}` : date;

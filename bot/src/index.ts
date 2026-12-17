@@ -5,12 +5,10 @@ import {
   buildGoalsReport,
   buildWeeklyReport,
   calcReleaseReadiness,
-  localDateKey,
-  shiftDateKey,
   TASK_STATUS_LABELS,
 } from "@po-panel/shared";
 import { api } from "./api";
-import { buildDigest, buildReleaseRisks, localDate } from "./messages";
+import { buildDigest, buildReleaseRisks, localDate, parseDailyDateArg } from "./messages";
 import { createState, runTick } from "./scheduler";
 
 const token = process.env.BOT_TOKEN;
@@ -30,7 +28,7 @@ const HELP = [
   "",
   "Команды:",
   "/digest — сводка на сегодня",
-  "/daily — сводка по вчерашним встречам и задачам из них",
+  "/daily [ДД.ММ.ГГГГ] — сводка по встречам и задачам за дату (без даты — вчера)",
   "/report — недельный отчёт для руководителя кластера",
   "/goals — отчёт по целям",
   "/releases — риски релизов",
@@ -60,11 +58,14 @@ bot.command("digest", async (ctx) => {
 });
 
 bot.command("daily", async (ctx) => {
+  const dateKey = parseDailyDateArg(ctx.match ?? "", new Date());
+  if (!dateKey) {
+    await ctx.reply(
+      "Не понял дату. Формат: /daily 18.12.2026, /daily 18.12 или /daily 2026-12-18. Без даты — вчера.",
+    );
+    return;
+  }
   const [notes, tasks] = await Promise.all([api.notes(), api.tasks()]);
-  const arg = (ctx.match ?? "").trim();
-  const dateKey = /^\d{4}-\d{2}-\d{2}$/.test(arg)
-    ? arg
-    : shiftDateKey(localDateKey(new Date()), -1);
   const summary = buildDailySummary(notes, tasks, dateKey);
   await ctx.reply(buildDailyReport(summary));
 });
