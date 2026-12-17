@@ -120,8 +120,9 @@ export function buildReleaseRisks(
     .filter(({ readiness }) => {
       const inWindow = readiness.daysLeft <= settings.releaseRiskDays;
       return (
-        inWindow &&
-        (!readiness.checklistReady || readiness.hasOpenBlockers || readiness.daysLeft < 0)
+        readiness.overdueMilestones > 0 ||
+        (inWindow &&
+          (!readiness.checklistReady || readiness.hasOpenBlockers || readiness.daysLeft < 0))
       );
     });
 
@@ -138,6 +139,9 @@ export function buildReleaseRisks(
       reasons.push(`чек-лист ${readiness.checklistDone}/${readiness.checklistTotal}`);
     }
     if (readiness.daysLeft < 0) reasons.push("срок прошёл");
+    if (readiness.overdueMilestones > 0) {
+      reasons.push(`просрочено вех: ${readiness.overdueMilestones}`);
+    }
 
     const urgent = readiness.daysLeft <= 2 ? " — T−2, напоминаю повторно" : "";
     lines.push(

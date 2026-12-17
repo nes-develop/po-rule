@@ -1,5 +1,10 @@
 import { Bot } from "grammy";
-import { buildGoalsReport, calcReleaseReadiness, TASK_STATUS_LABELS } from "@po-panel/shared";
+import {
+  buildGoalsReport,
+  buildWeeklyReport,
+  calcReleaseReadiness,
+  TASK_STATUS_LABELS,
+} from "@po-panel/shared";
 import { api } from "./api";
 import { buildDigest, buildReleaseRisks, localDate } from "./messages";
 import { createState, runTick } from "./scheduler";
@@ -21,6 +26,7 @@ const HELP = [
   "",
   "Команды:",
   "/digest — сводка на сегодня",
+  "/report — недельный отчёт для руководителя кластера",
   "/goals — отчёт по целям",
   "/releases — риски релизов",
   "/status — краткий статус по задачам",
@@ -37,6 +43,16 @@ bot.command("chatid", (ctx) => ctx.reply(`ID этого чата: ${ctx.chat.id}
 bot.command("digest", async (ctx) => {
   const [sprints, tasks] = await Promise.all([api.sprints(), api.tasks()]);
   await ctx.reply(buildDigest({ sprints, tasks, now: new Date() }));
+});
+
+bot.command("report", async (ctx) => {
+  const [sprints, tasks, releases, goals] = await Promise.all([
+    api.sprints(),
+    api.tasks(),
+    api.releases(),
+    api.goals(),
+  ]);
+  await ctx.reply(buildWeeklyReport({ sprints, tasks, releases, goals }));
 });
 
 bot.command("goals", async (ctx) => {

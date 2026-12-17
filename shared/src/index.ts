@@ -79,6 +79,8 @@ export interface Task {
   dueDate: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Когда перевели в "Готово" (ISO), null — ещё не закрыта. */
+  completedAt: string | null;
 }
 
 /** Краткая информация о задаче — для блокеров и связанных задач. */
@@ -122,6 +124,19 @@ export interface ReleaseBlocker {
   resolved: boolean;
 }
 
+/** Ключ вехи релиза: он же задаёт цвет на странице релизов. */
+export type MilestoneKey = "nt" | "psi" | "ift";
+
+/** Обязательная веха релиза (НТ, ПСИ, ИФТ) с плановой датой. */
+export interface ReleaseMilestone {
+  id: string;
+  key: MilestoneKey;
+  title: string;
+  /** Плановая дата вехи, YYYY-MM-DD; null — ещё не назначена. */
+  plannedDate: string | null;
+  done: boolean;
+}
+
 export interface Release {
   id: string;
   name: string;
@@ -132,8 +147,56 @@ export interface Release {
   createdAt: string;
   checklist: ChecklistItem[];
   blockers: ReleaseBlocker[];
+  /** Обязательные вехи: НТ, ПСИ, ИФТ (регресс). */
+  milestones: ReleaseMilestone[];
   /** Связанные задачи релиза. */
   tasks: TaskSummary[];
+}
+
+/** Вехи, которые создаются у нового релиза автоматически. */
+export const DEFAULT_RELEASE_MILESTONES: { key: MilestoneKey; title: string }[] = [
+  { key: "nt", title: "НТ" },
+  { key: "psi", title: "ПСИ" },
+  { key: "ift", title: "ИФТ (регресс)" },
+];
+
+export type MilestoneState = "done" | "overdue" | "today" | "upcoming" | "no_date";
+
+export interface MilestoneStatus {
+  state: MilestoneState;
+  /** Сколько дней до плановой даты (отрицательное — просрочено). */
+  daysLeft: number | null;
+  label: string;
+}
+
+/** Статус вехи: пройдена / просрочена / сегодня / через N дней / без даты. */
+export function calcMilestoneStatus(
+  milestone: Pick<ReleaseMilestone, "plannedDate" | "done">,
+  now: Date = new Date(),
+): MilestoneStatus {
+  if (milestone.done) {
+    return { state: "done", daysLeft: null, label: "Пройдена" };
+  }
+  if (!milestone.plannedDate) {
+    return { state: "no_date", daysLeft: null, label: "Дата не задана" };
+  }
+
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const [year, month, day] = milestone.plannedDate.split("-").map(Number);
+  const planned = new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1);
+  const daysLeft = Math.ceil((planned.getTime() - today.getTime()) / 86_400_000);
+
+  if (daysLeft < 0) {
+    return {
+      state: "overdue",
+      daysLeft,
+      label: `Просрочена на ${Math.abs(daysLeft)} дн.`,
+    };
+  }
+  if (daysLeft === 0) {
+    return { state: "today", daysLeft, label: "Сегодня" };
+  }
+  return { state: "upcoming", daysLeft, label: `через ${daysLeft} дн.` };
 }
 
 /**
@@ -198,16 +261,20 @@ export interface ReleaseReadiness {
   checklistReady: boolean;
   /** Есть ли неснятые блокеры. */
   hasOpenBlockers: boolean;
-  /** Риск: релиз ещё не выпущен, до даты <= RELEASE_RISK_DAYS и что-то не готово. */
+  /** Сколько незакрытых вех уже просрочено. */
+  overdueMilestones: number;
+  /** Риск: релиз ещё не выпущен, и либо близко дата с неготовностью, либо просрочена веха. */
   isAtRisk: boolean;
 }
 
 /**
- * Готовность релиза: чек-лист, блокеры и близость даты.
- * Используется на странице релизов (и позже в Telegram-алертах).
+ * Готовность релиза: чек-лист, блокеры, вехи и близость даты.
+ * Используется на странице релизов и в Telegram-алертах.
  */
 export function calcReleaseReadiness(
-  release: Pick<Release, "plannedDate" | "status" | "checklist" | "blockers">,
+  release: Pick<Release, "plannedDate" | "status" | "checklist" | "blockers"> & {
+    milestones?: Pick<ReleaseMilestone, "plannedDate" | "done">[];
+  },
   now: Date = new Date(),
 ): ReleaseReadiness {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -220,11 +287,19 @@ export function calcReleaseReadiness(
   const checklistReady = checklistTotal === 0 || checklistDone === checklistTotal;
   const hasOpenBlockers = release.blockers.some((blocker) => !blocker.resolved);
 
+  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(
+    today.getDate(),
+  ).padStart(2, "0")}`;
+  const overdueMilestones = (release.milestones ?? []).filter(
+    (milestone) => !milestone.done && milestone.plannedDate !== null && milestone.plannedDate < todayKey,
+  ).length;
+
   const isFinal = release.status === "released" || release.status === "cancelled";
   const isAtRisk =
     !isFinal &&
-    daysLeft <= RELEASE_RISK_DAYS &&
-    (!checklistReady || hasOpenBlockers || daysLeft < 0);
+    ((daysLeft <= RELEASE_RISK_DAYS &&
+      (!checklistReady || hasOpenBlockers || daysLeft < 0)) ||
+      overdueMilestones > 0);
 
   return {
     daysLeft,
@@ -232,6 +307,7 @@ export function calcReleaseReadiness(
     checklistTotal,
     checklistReady,
     hasOpenBlockers,
+    overdueMilestones,
     isAtRisk,
   };
 }
@@ -261,6 +337,8 @@ export interface Note {
   title: string;
   body: string;
   tags: string[];
+  /** В архиве — скрыта из основного списка, но не удалена. */
+  archived: boolean;
   createdAt: string;
   updatedAt: string;
   taskId: string | null;
@@ -278,6 +356,28 @@ export interface HealthResponse {
 /** Ответ API с ошибкой. */
 export interface ApiError {
   message: string;
+}
+
+/** Результаты сквозного поиска по всем разделам. */
+export interface SearchResults {
+  query: string;
+  tasks: { id: string; title: string; status: TaskStatus; sprintId: string | null }[];
+  notes: { id: string; title: string; body: string; tags: string[]; archived: boolean }[];
+  goals: { id: string; title: string; status: GoalStatus; progress: number }[];
+  releases: {
+    id: string;
+    name: string;
+    version: string | null;
+    plannedDate: string;
+    status: ReleaseStatus;
+  }[];
+  sprints: {
+    id: string;
+    name: string;
+    startDate: string;
+    endDate: string;
+    closedAt: string | null;
+  }[];
 }
 
 // ---------------------------------------------------------------------------
@@ -374,19 +474,18 @@ function formatDateRu(date: Date): string {
   return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`;
 }
 
-/**
- * Текстовый отчёт по целям (для еженедельного чек-ина: веб и Telegram).
- * Показывает прогресс, статус, срок и изменение прогресса за последние 7 дней.
- */
-export function buildGoalsReport(goals: Goal[], now: Date = new Date()): string {
-  const header = `Отчёт по целям на ${formatDateRu(now)}`;
-  if (goals.length === 0) {
-    return `${header}\n\nЦелей пока нет.`;
-  }
+function formatDateKeyRu(value: string): string {
+  const [year, month, day] = value.split("-");
+  return year && month && day ? `${day}.${month}.${year}` : value;
+}
+
+/** Строки отчёта по целям — общая часть для отчёта по целям и недельного отчёта. */
+function goalReportLines(goals: Goal[], now: Date): string[] {
+  if (goals.length === 0) return ["Целей пока нет."];
 
   const weekAgo = now.getTime() - 7 * 86_400_000;
 
-  const lines = goals.map((goal, index) => {
+  return goals.map((goal, index) => {
     // Последнее изменение прогресса, случившееся не позже чем неделю назад.
     const past = [...goal.updates]
       .reverse()
@@ -401,14 +500,129 @@ export function buildGoalsReport(goals: Goal[], now: Date = new Date()): string 
           : `${delta > 0 ? "+" : ""}${delta} п.п. за неделю`;
     }
 
-    const due = goal.dueDate
-      ? `, срок ${formatDateRu(new Date(`${goal.dueDate}T00:00:00`))}`
-      : "";
+    const due = goal.dueDate ? `, срок ${formatDateKeyRu(goal.dueDate)}` : "";
 
     return `${index + 1}. ${goal.title} — ${goal.progress}% (${GOAL_STATUS_LABELS[goal.status]})${due}; ${dynamics}`;
   });
+}
 
-  return [header, "", ...lines].join("\n");
+/**
+ * Текстовый отчёт по целям (для еженедельного чек-ина: веб и Telegram).
+ * Показывает прогресс, статус, срок и изменение прогресса за последние 7 дней.
+ */
+export function buildGoalsReport(goals: Goal[], now: Date = new Date()): string {
+  const header = `Отчёт по целям на ${formatDateRu(now)}`;
+  return [header, "", ...goalReportLines(goals, now)].join("\n");
+}
+
+export interface WeeklyReportData {
+  sprints: Sprint[];
+  tasks: Task[];
+  releases: Release[];
+  goals: Goal[];
+}
+
+/**
+ * Еженедельный отчёт для руководителя кластера:
+ * спринт и статусы задач, блокеры, релизы с вехами и цели.
+ */
+export function buildWeeklyReport(data: WeeklyReportData, now: Date = new Date()): string {
+  const { sprints, tasks, releases, goals } = data;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const todayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+  const lines: string[] = [`Отчёт для руководителя кластера на ${formatDateRu(now)}`];
+
+  // --- Спринт ---
+  const activeSprint =
+    sprints.find(
+      (sprint) => !sprint.closedAt && sprint.startDate <= todayKey && todayKey <= sprint.endDate,
+    ) ?? sprints.find((sprint) => !sprint.closedAt && sprint.endDate >= todayKey);
+
+  if (activeSprint) {
+    const progress = calcSprintProgress(
+      activeSprint,
+      tasks.filter((task) => task.sprintId === activeSprint.id),
+      now,
+    );
+    let state = "в графике";
+    if (progress.phase === "upcoming") state = "ещё не начался";
+    else if (progress.phase === "finished") {
+      state = progress.isBehind ? "завершён с долгом" : "завершён";
+    } else if (progress.isBehind) {
+      state = `отстаём на ${Math.abs(progress.deviation)} п.п.`;
+    }
+
+    lines.push(
+      `Спринт «${activeSprint.name}»: ${progress.actualPercent}% (${progress.done}/${progress.total}), ожидается ${progress.expectedPercent}% — ${state}`,
+    );
+  } else {
+    lines.push("Активного спринта нет.");
+  }
+
+  // --- Статусы задач ---
+  const statusLine = TASK_STATUSES.map(
+    (status) => `${TASK_STATUS_LABELS[status]}: ${tasks.filter((task) => task.status === status).length}`,
+  ).join(" · ");
+  lines.push("", `Задачи (${tasks.length}): ${statusLine}`);
+
+  const overdue = tasks.filter(
+    (task) => task.status !== "done" && task.dueDate !== null && task.dueDate < todayKey,
+  );
+  lines.push(`Просрочено: ${overdue.length}`);
+
+  const blocked = tasks.filter((task) => task.status === "blocked");
+  if (blocked.length > 0) {
+    lines.push("Заблокированы:");
+    for (const task of blocked.slice(0, 7)) {
+      lines.push(`• ${task.title}`);
+    }
+  }
+
+  // --- Релизы ---
+  const activeReleases = releases.filter(
+    (release) => release.status !== "released" && release.status !== "cancelled",
+  );
+  lines.push("", "Релизы:");
+  if (activeReleases.length === 0) {
+    lines.push("• Активных релизов нет.");
+  } else {
+    for (const release of activeReleases) {
+      const readiness = calcReleaseReadiness(release, now);
+      const flags: string[] = [];
+      if (readiness.isAtRisk) flags.push("РИСК");
+      if (readiness.hasOpenBlockers) {
+        const open = release.blockers.filter((blocker) => !blocker.resolved).length;
+        flags.push(`открытых блокеров: ${open}`);
+      }
+      if (readiness.overdueMilestones > 0) {
+        flags.push(`просрочено вех: ${readiness.overdueMilestones}`);
+      }
+
+      const milestones = release.milestones
+        .map((milestone) => {
+          const status = calcMilestoneStatus(milestone, now);
+          const mark =
+            status.state === "done" ? "✅" : status.state === "overdue" ? "⚠" : "⏳";
+          const date = milestone.plannedDate
+            ? formatDateKeyRu(milestone.plannedDate)
+            : "дата не задана";
+          return `${milestone.title} ${date} ${mark}`;
+        })
+        .join(", ");
+
+      const version = release.version ? ` v${release.version}` : "";
+      const flagsText = flags.length > 0 ? ` [${flags.join(", ")}]` : "";
+      lines.push(
+        `• ${release.name}${version} — ${formatDateKeyRu(release.plannedDate)}, чек-лист ${readiness.checklistDone}/${readiness.checklistTotal}${milestones ? `, вехи: ${milestones}` : ""}${flagsText}`,
+      );
+    }
+  }
+
+  // --- Цели ---
+  lines.push("", "Цели:", ...goalReportLines(goals, now));
+
+  return lines.join("\n");
 }
 
 /** План итераций — показываем на стартовой странице. */

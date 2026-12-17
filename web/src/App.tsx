@@ -5,11 +5,12 @@ import SprintsPage from "./pages/SprintsPage";
 import ReleasesPage from "./pages/ReleasesPage";
 import GoalsPage from "./pages/GoalsPage";
 import NotesPage from "./pages/NotesPage";
+import ReportPage from "./pages/ReportPage";
 import SettingsPage from "./pages/SettingsPage";
 import AboutPage from "./pages/AboutPage";
 import HealthBadge from "./components/HealthBadge";
-
-type Tab = "board" | "sprints" | "releases" | "goals" | "notes" | "settings" | "about";
+import GlobalSearch from "./components/GlobalSearch";
+import type { Tab } from "./navigation";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "board", label: "Доска" },
@@ -17,6 +18,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "releases", label: "Релизы" },
   { id: "goals", label: "Цели" },
   { id: "notes", label: "Заметки" },
+  { id: "report", label: "Отчёт" },
   { id: "settings", label: "Настройки" },
   { id: "about", label: "О проекте" },
 ];
@@ -33,7 +35,10 @@ export default function App() {
             Задачи, спринты, релизы, цели и заметки — в одном месте
           </p>
         </div>
-        <HealthBadge />
+        <div className="header-right">
+          <GlobalSearch onNavigate={setTab} />
+          <HealthBadge />
+        </div>
       </header>
 
       <nav className="tabs">
@@ -53,6 +58,7 @@ export default function App() {
       {tab === "releases" && <ReleasesPage />}
       {tab === "goals" && <GoalsPage />}
       {tab === "notes" && <NotesPage />}
+      {tab === "report" && <ReportPage />}
       {tab === "settings" && <SettingsPage />}
       {tab === "about" && <AboutPage />}
     </div>

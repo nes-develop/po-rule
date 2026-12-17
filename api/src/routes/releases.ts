@@ -1,6 +1,12 @@
 import type { FastifyPluginAsync } from "fastify";
+import { DEFAULT_RELEASE_MILESTONES } from "@po-panel/shared";
 import { prisma } from "../db";
-import { firstIssue, releaseCreateSchema, releaseUpdateSchema } from "../schemas";
+import {
+  firstIssue,
+  milestoneUpdateSchema,
+  releaseCreateSchema,
+  releaseUpdateSchema,
+} from "../schemas";
 import { releaseInclude, toRelease } from "../serialize";
 import { parseSettings } from "./settings";
 
@@ -42,6 +48,16 @@ export const releaseRoutes: FastifyPluginAsync = async (app) => {
       data.checklist ??
       settings.defaultReleaseChecklist.map((title) => ({ title, done: false }));
 
+    // Вехи создаём всегда: переданные из формы или стандартные НТ/ПСИ/ИФТ.
+    const milestones =
+      data.milestones ??
+      DEFAULT_RELEASE_MILESTONES.map((item) => ({
+        key: item.key,
+        title: item.title,
+        plannedDate: null,
+        done: false,
+      }));
+
     const row = await prisma.release.create({
       data: {
         name: data.name,
@@ -59,6 +75,15 @@ export const releaseRoutes: FastifyPluginAsync = async (app) => {
           create: (data.blockers ?? []).map((blocker) => ({
             text: blocker.text,
             resolved: blocker.resolved ?? false,
+          })),
+        },
+        milestones: {
+          create: milestones.map((milestone, index) => ({
+            key: milestone.key,
+            title: milestone.title,
+            plannedDate: milestone.plannedDate || null,
+            done: milestone.done ?? false,
+            order: index,
           })),
         },
         tasks: taskIds.length > 0 ? { connect: taskIds.map((id) => ({ id })) } : undefined,
@@ -95,6 +120,9 @@ export const releaseRoutes: FastifyPluginAsync = async (app) => {
     if (data.blockers !== undefined) {
       await prisma.releaseBlocker.deleteMany({ where: { releaseId: existing.id } });
     }
+    if (data.milestones !== undefined) {
+      await prisma.releaseMilestone.deleteMany({ where: { releaseId: existing.id } });
+    }
 
     const row = await prisma.release.update({
       where: { id: existing.id },
@@ -124,6 +152,19 @@ export const releaseRoutes: FastifyPluginAsync = async (app) => {
               },
             }
           : {}),
+        ...(data.milestones !== undefined
+          ? {
+              milestones: {
+                create: data.milestones.map((milestone, index) => ({
+                  key: milestone.key,
+                  title: milestone.title,
+                  plannedDate: milestone.plannedDate || null,
+                  done: milestone.done ?? false,
+                  order: index,
+                })),
+              },
+            }
+          : {}),
         ...(data.taskIds !== undefined
           ? { tasks: { set: data.taskIds.map((id) => ({ id })) } }
           : {}),
@@ -132,6 +173,42 @@ export const releaseRoutes: FastifyPluginAsync = async (app) => {
     });
     return toRelease(row);
   });
+
+  // Быстрое обновление вехи из карточки релиза: дата и/или отметка "пройдена".
+  app.patch<{ Params: { id: string; milestoneId: string } }>(
+    "/api/releases/:id/milestones/:milestoneId",
+    async (request, reply) => {
+      const parsed = milestoneUpdateSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ message: firstIssue(parsed.error) });
+      }
+
+      const milestone = await prisma.releaseMilestone.findUnique({
+        where: { id: request.params.milestoneId },
+      });
+      if (!milestone || milestone.releaseId !== request.params.id) {
+        return reply.code(404).send({ message: "Веха не найдена" });
+      }
+
+      const data = parsed.data;
+      await prisma.releaseMilestone.update({
+        where: { id: milestone.id },
+        data: {
+          ...(data.title !== undefined ? { title: data.title } : {}),
+          ...(data.plannedDate !== undefined
+            ? { plannedDate: data.plannedDate || null }
+            : {}),
+          ...(data.done !== undefined ? { done: data.done } : {}),
+        },
+      });
+
+      const row = await prisma.release.findUniqueOrThrow({
+        where: { id: request.params.id },
+        include: releaseInclude,
+      });
+      return toRelease(row);
+    },
+  );
 
   app.delete<{ Params: { id: string } }>("/api/releases/:id", async (request, reply) => {
     const existing = await prisma.release.findUnique({ where: { id: request.params.id } });

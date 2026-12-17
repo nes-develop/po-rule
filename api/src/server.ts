@@ -8,6 +8,7 @@ import { releaseRoutes } from "./routes/releases";
 import { goalRoutes } from "./routes/goals";
 import { noteRoutes } from "./routes/notes";
 import { settingsRoutes } from "./routes/settings";
+import { searchRoutes } from "./routes/search";
 
 const app = Fastify({
   logger: {
@@ -45,6 +46,7 @@ await app.register(releaseRoutes);
 await app.register(goalRoutes);
 await app.register(noteRoutes);
 await app.register(settingsRoutes);
+await app.register(searchRoutes);
 
 const port = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "127.0.0.1";

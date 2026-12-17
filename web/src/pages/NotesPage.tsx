@@ -13,6 +13,7 @@ export default function NotesPage() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [view, setView] = useState<"active" | "archive">("active");
   const [formOpen, setFormOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<Note | null>(null);
 
@@ -60,6 +61,21 @@ export default function NotesPage() {
     }
   }
 
+  async function toggleArchive(note: Note) {
+    setError(null);
+    try {
+      await api.updateNote(note.id, { archived: !note.archived });
+      setMessage(
+        note.archived
+          ? `Заметка «${note.title}» возвращена из архива`
+          : `Заметка «${note.title}» перенесена в архив`,
+      );
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
   function openCreate() {
     setEditingNote(null);
     setFormOpen(true);
@@ -70,21 +86,40 @@ export default function NotesPage() {
     setFormOpen(true);
   }
 
-  const filteredNotes = notes.filter((note) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      note.title.toLowerCase().includes(q) ||
-      note.body.toLowerCase().includes(q) ||
-      note.tags.some((tag) => tag.toLowerCase().includes(q))
-    );
-  });
+  const activeCount = notes.filter((note) => !note.archived).length;
+  const archiveCount = notes.filter((note) => note.archived).length;
+
+  const filteredNotes = notes
+    .filter((note) => (view === "archive" ? note.archived : !note.archived))
+    .filter((note) => {
+      const q = query.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        note.title.toLowerCase().includes(q) ||
+        note.body.toLowerCase().includes(q) ||
+        note.tags.some((tag) => tag.toLowerCase().includes(q))
+      );
+    });
 
   return (
     <div className="page-section">
       <div className="toolbar">
         <h2>Заметки</h2>
         <div className="toolbar-right">
+          <div className="segmented">
+            <button
+              className={view === "active" ? "seg-btn seg-btn-active" : "seg-btn"}
+              onClick={() => setView("active")}
+            >
+              Активные ({activeCount})
+            </button>
+            <button
+              className={view === "archive" ? "seg-btn seg-btn-active" : "seg-btn"}
+              onClick={() => setView("archive")}
+            >
+              Архив ({archiveCount})
+            </button>
+          </div>
           <input
             className="search-input"
             value={query}
@@ -103,7 +138,13 @@ export default function NotesPage() {
 
       {!loading && filteredNotes.length === 0 && (
         <div className="empty">
-          {notes.length === 0 ? (
+          {view === "archive" ? (
+            <p>
+              {query.trim()
+                ? `В архиве по запросу «${query}» ничего не найдено.`
+                : "Архив пуст. Сюда попадают заметки, которые не нужны сейчас, но могут пригодиться позже."}
+            </p>
+          ) : notes.length === 0 ? (
             <>
               <p>Заметок пока нет.</p>
               <button className="btn" onClick={openCreate}>
@@ -133,6 +174,13 @@ export default function NotesPage() {
               </div>
               <div className="sprint-head-right">
                 <button
+                  className="btn btn-secondary btn-small"
+                  title={note.archived ? "Вернуть из архива" : "Скрыть в архив"}
+                  onClick={() => void toggleArchive(note)}
+                >
+                  {note.archived ? "↩ Вернуть" : "В архив"}
+                </button>
+                <button
                   className="icon-btn"
                   title="Редактировать"
                   onClick={() => openEdit(note)}
@@ -149,8 +197,9 @@ export default function NotesPage() {
               </div>
             </div>
 
-            {(note.tags.length > 0 || goal || sprint || task) && (
+            {(note.tags.length > 0 || goal || sprint || task || note.archived) && (
               <div className="note-badges">
+                {note.archived && <span className="badge badge-muted">Архив</span>}
                 {note.tags.map((tag) => (
                   <span key={tag} className="badge badge-info">
                     #{tag}

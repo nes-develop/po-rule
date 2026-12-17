@@ -1,6 +1,7 @@
 import type {
   Goal as SharedGoal,
   GoalStatus,
+  MilestoneKey,
   Note as SharedNote,
   Priority,
   Release as SharedRelease,
@@ -27,10 +28,11 @@ export const taskInclude = {
   },
 } satisfies Prisma.TaskInclude;
 
-/** Запрос релиза вместе с чек-листом, блокерами и связанными задачами. */
+/** Запрос релиза вместе с чек-листом, блокерами, вехами и связанными задачами. */
 export const releaseInclude = {
   checklist: { orderBy: { order: "asc" } },
   blockers: true,
+  milestones: { orderBy: { order: "asc" } },
   tasks: { select: { id: true, title: true, status: true } },
 } satisfies Prisma.ReleaseInclude;
 
@@ -77,6 +79,7 @@ export function toTask(row: TaskRow): TaskWithRelations {
     dueDate: row.dueDate,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    completedAt: row.completedAt ? row.completedAt.toISOString() : null,
   };
 
   return {
@@ -103,6 +106,13 @@ export function toRelease(row: ReleaseRow): SharedRelease {
       id: blocker.id,
       text: blocker.text,
       resolved: blocker.resolved,
+    })),
+    milestones: row.milestones.map((milestone) => ({
+      id: milestone.id,
+      key: milestone.key as MilestoneKey,
+      title: milestone.title,
+      plannedDate: milestone.plannedDate,
+      done: milestone.done,
     })),
     tasks: row.tasks.map(toSummary),
   };
@@ -134,6 +144,7 @@ export function toNote(row: NoteRow): SharedNote {
       .split(",")
       .map((tag) => tag.trim())
       .filter((tag) => tag.length > 0),
+    archived: row.archived,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     taskId: row.taskId,

@@ -69,6 +69,11 @@ export default function TaskCard({ task, onEdit, onDelete, onChangeStatus }: Tas
             📅 {formatDate(task.dueDate)}
           </span>
         )}
+        {task.status === "done" && task.completedAt && (
+          <span className="task-completed">
+            ✓ Закрыта: {formatDate(task.completedAt.slice(0, 10))}
+          </span>
+        )}
       </div>
 
       <select

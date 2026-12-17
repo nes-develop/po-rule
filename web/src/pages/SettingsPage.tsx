@@ -109,7 +109,11 @@ export default function SettingsPage() {
             </label>
           </div>
 
-          <h3 className="settings-section">Еженедельный чек-ин по целям</h3>
+          <h3 className="settings-section">Еженедельный отчёт для руководителя кластера</h3>
+          <p className="muted">
+            Отправляется в Telegram в выбранный день и время, а также доступен на
+            вкладке «Отчёт» с кнопкой копирования.
+          </p>
 
           <div className="form-row">
             <label className="field">

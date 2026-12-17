@@ -22,6 +22,7 @@ export default function BoardPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<TaskWithRelations | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
+  const [showClosedSprints, setShowClosedSprints] = useState(false);
   const initializedRef = useRef(false);
 
   const load = useCallback(async () => {
@@ -39,7 +40,8 @@ export default function BoardPage() {
         initializedRef.current = true;
         const today = todayStr();
         const active = sprintList.find(
-          (sprint) => sprint.startDate <= today && today <= sprint.endDate,
+          (sprint) =>
+            !sprint.closedAt && sprint.startDate <= today && today <= sprint.endDate,
         );
         if (active) setSelectedSprintId(active.id);
       }
@@ -53,6 +55,10 @@ export default function BoardPage() {
     void load().finally(() => setLoading(false));
   }, [load]);
 
+  const openSprints = sprints.filter((sprint) => !sprint.closedAt);
+  const closedSprints = sprints.filter((sprint) => sprint.closedAt !== null);
+  const closedSprintIds = new Set(closedSprints.map((sprint) => sprint.id));
+
   const selectedSprint =
     selectedSprintId === "all" || selectedSprintId === "backlog"
       ? null
@@ -63,11 +69,16 @@ export default function BoardPage() {
     : [];
 
   // "backlog" — задачи, не привязанные ни к одному спринту.
+  // "all" по умолчанию скрывает задачи закрытых спринтов, пока не включён фильтр.
   const visibleTasks = selectedSprint
     ? sprintTasks
     : selectedSprintId === "backlog"
       ? tasks.filter((task) => task.sprintId === null)
-      : tasks;
+      : showClosedSprints
+        ? tasks
+        : tasks.filter(
+            (task) => task.sprintId === null || !closedSprintIds.has(task.sprintId),
+          );
 
   async function changeStatus(task: TaskWithRelations, status: TaskStatus) {
     try {
@@ -98,6 +109,13 @@ export default function BoardPage() {
     setFormOpen(true);
   }
 
+  function toggleClosedSprints(checked: boolean) {
+    setShowClosedSprints(checked);
+    if (!checked && selectedSprint?.closedAt) {
+      setSelectedSprintId("all");
+    }
+  }
+
   return (
     <div className="page-section">
       <div className="toolbar">
@@ -107,14 +125,33 @@ export default function BoardPage() {
             value={selectedSprintId}
             onChange={(event) => setSelectedSprintId(event.target.value)}
           >
-            <option value="all">Все задачи</option>
+            <option value="all">
+              {showClosedSprints ? "Все задачи" : "Все открытые задачи"}
+            </option>
             <option value="backlog">Бэклог (без спринта)</option>
-            {sprints.map((sprint) => (
+            {openSprints.map((sprint) => (
               <option key={sprint.id} value={sprint.id}>
                 {sprint.name}
               </option>
             ))}
+            {showClosedSprints && closedSprints.length > 0 && (
+              <optgroup label="Закрытые спринты">
+                {closedSprints.map((sprint) => (
+                  <option key={sprint.id} value={sprint.id}>
+                    {sprint.name} (закрыт)
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
+        </label>
+        <label className="checkbox-row muted">
+          <input
+            type="checkbox"
+            checked={showClosedSprints}
+            onChange={(event) => toggleClosedSprints(event.target.checked)}
+          />
+          <span>Показывать закрытые спринты</span>
         </label>
         <button className="btn" onClick={openCreate}>
           + Новая задача
@@ -125,7 +162,10 @@ export default function BoardPage() {
         <section className="card">
           <div className="sprint-head">
             <div>
-              <h2>{selectedSprint.name}</h2>
+              <div className="release-title">
+                <h2>{selectedSprint.name}</h2>
+                {selectedSprint.closedAt && <span className="badge badge-muted">Закрыт</span>}
+              </div>
               {selectedSprint.goal && <p className="muted">{selectedSprint.goal}</p>}
             </div>
             <span className="muted">

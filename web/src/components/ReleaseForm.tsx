@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from "react";
 import {
   DEFAULT_RELEASE_CHECKLIST,
+  DEFAULT_RELEASE_MILESTONES,
   RELEASE_STATUSES,
   RELEASE_STATUS_LABELS,
   TASK_STATUS_LABELS,
+  type MilestoneKey,
   type Release,
   type ReleaseStatus,
   type TaskWithRelations,
@@ -34,6 +36,22 @@ export default function ReleaseForm({ release, allTasks, onClose, onSaved }: Rel
   const [blockers, setBlockers] = useState<{ text: string; resolved: boolean }[]>(
     release ? release.blockers.map((item) => ({ text: item.text, resolved: item.resolved })) : [],
   );
+  const [milestones, setMilestones] = useState<
+    { key: MilestoneKey; title: string; plannedDate: string; done: boolean }[]
+  >(
+    release && release.milestones.length > 0
+      ? release.milestones.map((item) => ({
+          key: item.key,
+          title: item.title,
+          plannedDate: item.plannedDate ?? "",
+          done: item.done,
+        }))
+      : DEFAULT_RELEASE_MILESTONES.map((item) => ({
+          ...item,
+          plannedDate: "",
+          done: false,
+        })),
+  );
   const [taskIds, setTaskIds] = useState<string[]>(
     release ? release.tasks.map((task) => task.id) : [],
   );
@@ -48,6 +66,15 @@ export default function ReleaseForm({ release, allTasks, onClose, onSaved }: Rel
 
   function updateBlocker(index: number, patch: Partial<{ text: string; resolved: boolean }>) {
     setBlockers((items) =>
+      items.map((item, i) => (i === index ? { ...item, ...patch } : item)),
+    );
+  }
+
+  function updateMilestone(
+    index: number,
+    patch: Partial<{ plannedDate: string; done: boolean }>,
+  ) {
+    setMilestones((items) =>
       items.map((item, i) => (i === index ? { ...item, ...patch } : item)),
     );
   }
@@ -73,6 +100,12 @@ export default function ReleaseForm({ release, allTasks, onClose, onSaved }: Rel
       blockers: blockers
         .map((item) => ({ text: item.text.trim(), resolved: item.resolved }))
         .filter((item) => item.text.length > 0),
+      milestones: milestones.map((item) => ({
+        key: item.key,
+        title: item.title,
+        plannedDate: item.plannedDate || null,
+        done: item.done,
+      })),
       taskIds,
     };
 
@@ -139,6 +172,39 @@ export default function ReleaseForm({ release, allTasks, onClose, onSaved }: Rel
             </select>
           </label>
         </div>
+
+        <fieldset className="blockers">
+          <legend>Вехи — обязательные шаги</legend>
+          <div className="editor-list">
+            {milestones.map((item, index) => (
+              <div key={item.key} className={`milestone-edit milestone-${item.key}`}>
+                <span className="milestone-key">{item.title}</span>
+                <input
+                  type="date"
+                  value={item.plannedDate}
+                  onChange={(event) =>
+                    updateMilestone(index, { plannedDate: event.target.value })
+                  }
+                  aria-label={`Дата вехи ${item.title}`}
+                />
+                <label className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={item.done}
+                    onChange={(event) =>
+                      updateMilestone(index, { done: event.target.checked })
+                    }
+                  />
+                  <span>Пройдена</span>
+                </label>
+              </div>
+            ))}
+          </div>
+          <small className="muted">
+            НТ, ПСИ и ИФТ (регресс) идут параллельно с общим чек-листом. Даты вех
+            помогают понять, успеваем ли мы к релизу.
+          </small>
+        </fieldset>
 
         <fieldset className="blockers">
           <legend>Чек-лист готовности</legend>

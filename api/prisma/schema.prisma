@@ -65,6 +65,8 @@ model Note {
   body      String   @default("")
   /// Теги через запятую (SQLite не умеет массивы).
   tags      String   @default("")
+  /// В архиве — заметка скрыта из основного списка, но не удалена.
+  archived  Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -89,6 +91,8 @@ model Task {
   sprint      Sprint?   @relation(fields: [sprintId], references: [id], onDelete: SetNull)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+  /// Когда задачу перевели в "Готово"; null — ещё не закрыта.
+  completedAt DateTime?
 
   /// Зависимости, где эта задача — блокирующая (кого она блокирует).
   blocks   TaskDependency[] @relation("Blocker")
@@ -112,7 +116,22 @@ model Release {
 
   checklist ChecklistItem[]
   blockers  ReleaseBlocker[]
+  /// Обязательные вехи: НТ, ПСИ, ИФТ (регресс) — со своими датами.
+  milestones ReleaseMilestone[]
   tasks     Task[]
+}
+
+/// Веха релиза: обязательный шаг с плановой датой (НТ, ПСИ, ИФТ).
+model ReleaseMilestone {
+  id          String  @id @default(cuid())
+  releaseId   String
+  release     Release @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  /// Стабильный ключ для цвета и логики: nt, psi, ift.
+  key         String
+  title       String
+  plannedDate String? // YYYY-MM-DD
+  done        Boolean @default(false)
+  order       Int     @default(0)
 }
 
 /// Пункт чек-листа готовности релиза.

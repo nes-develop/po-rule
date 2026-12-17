@@ -1,5 +1,5 @@
 import type { Bot } from "grammy";
-import { buildGoalsReport } from "@po-panel/shared";
+import { buildWeeklyReport } from "@po-panel/shared";
 import { api } from "./api";
 import {
   buildBlockersAlert,
@@ -93,14 +93,22 @@ export async function runTick(
     }
   }
 
-  // 5. Еженедельный чек-ин по целям.
+  // 5. Еженедельный отчёт для руководителя кластера (по умолчанию — среда 12:00).
   if (
     weekdayIndex(now) === settings.goalsCheckinDay &&
     hhmm === settings.goalsCheckinTime &&
     state.lastCheckinDate !== today
   ) {
     state.lastCheckinDate = today;
-    const goals = await api.goals();
-    await send(bot, chatId, buildGoalsReport(goals, now));
+    const [sprints, releases, goals] = await Promise.all([
+      api.sprints(),
+      api.releases(),
+      api.goals(),
+    ]);
+    await send(
+      bot,
+      chatId,
+      buildWeeklyReport({ sprints, tasks, releases, goals }, now),
+    );
   }
 }

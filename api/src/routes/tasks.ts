@@ -72,6 +72,7 @@ export const taskRoutes: FastifyPluginAsync = async (app) => {
         assignee: data.assignee || null,
         sprintId: data.sprintId || null,
         dueDate: data.dueDate || null,
+        completedAt: data.status === "done" ? new Date() : null,
       },
       include: taskInclude,
     });
@@ -97,6 +98,18 @@ export const taskRoutes: FastifyPluginAsync = async (app) => {
       }
     }
 
+    // completedAt ставим при переходе в "Готово" и обнуляем при возврате из него.
+    const completedAtPatch =
+      data.status === undefined
+        ? {}
+        : data.status === "done"
+          ? existing.completedAt
+            ? {}
+            : { completedAt: new Date() }
+          : existing.completedAt
+            ? { completedAt: null }
+            : {};
+
     const row = await prisma.task.update({
       where: { id: existing.id },
       data: {
@@ -105,6 +118,7 @@ export const taskRoutes: FastifyPluginAsync = async (app) => {
           ? { description: data.description || null }
           : {}),
         ...(data.status !== undefined ? { status: data.status } : {}),
+        ...completedAtPatch,
         ...(data.priority !== undefined ? { priority: data.priority } : {}),
         ...(data.assignee !== undefined ? { assignee: data.assignee || null } : {}),
         ...(data.sprintId !== undefined ? { sprintId: data.sprintId || null } : {}),

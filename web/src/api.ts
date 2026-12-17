@@ -4,10 +4,12 @@ import type {
   Goal,
   GoalStatus,
   HealthResponse,
+  MilestoneKey,
   Note,
   Priority,
   Release,
   ReleaseStatus,
+  SearchResults,
   Sprint,
   TaskStatus,
   TaskWithRelations,
@@ -65,6 +67,12 @@ export interface ReleaseInput {
   status?: ReleaseStatus;
   checklist?: { title: string; done?: boolean }[];
   blockers?: { text: string; resolved?: boolean }[];
+  milestones?: {
+    key: MilestoneKey;
+    title: string;
+    plannedDate?: string | null;
+    done?: boolean;
+  }[];
   taskIds?: string[];
 }
 
@@ -80,6 +88,7 @@ export interface NoteInput {
   title: string;
   body?: string;
   tags?: string[];
+  archived?: boolean;
   taskId?: string | null;
   goalId?: string | null;
   sprintId?: string | null;
@@ -115,7 +124,19 @@ export const api = {
     request<Release>("/releases", { method: "POST", body: JSON.stringify(data) }),
   updateRelease: (id: string, data: Partial<ReleaseInput>) =>
     request<Release>(`/releases/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  updateMilestone: (
+    releaseId: string,
+    milestoneId: string,
+    data: { title?: string; plannedDate?: string | null; done?: boolean },
+  ) =>
+    request<Release>(`/releases/${releaseId}/milestones/${milestoneId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
   deleteRelease: (id: string) => request<void>(`/releases/${id}`, { method: "DELETE" }),
+
+  search: (query: string) =>
+    request<SearchResults>(`/search?q=${encodeURIComponent(query)}`),
 
   getSettings: () => request<AppSettings>("/settings"),
   saveSettings: (data: AppSettings) =>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   RELEASE_STATUS_LABELS,
   TASK_STATUS_LABELS,
+  calcMilestoneStatus,
   calcReleaseReadiness,
   type Release,
   type ReleaseStatus,
@@ -75,6 +76,30 @@ export default function ReleasesPage() {
     }
   }
 
+  async function toggleMilestone(release: Release, milestoneId: string, done: boolean) {
+    try {
+      await api.updateMilestone(release.id, milestoneId, { done });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function changeMilestoneDate(
+    release: Release,
+    milestoneId: string,
+    plannedDate: string,
+  ) {
+    try {
+      await api.updateMilestone(release.id, milestoneId, {
+        plannedDate: plannedDate || null,
+      });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
   async function removeRelease(release: Release) {
     if (!window.confirm(`Удалить релиз «${release.name}»?`)) return;
     try {
@@ -132,6 +157,9 @@ export default function ReleasesPage() {
         }
         if (!readiness.checklistReady) riskReasons.push("чек-лист не закрыт");
         if (readiness.daysLeft < 0) riskReasons.push("срок релиза прошёл");
+        if (readiness.overdueMilestones > 0) {
+          riskReasons.push(`просрочено вех: ${readiness.overdueMilestones}`);
+        }
 
         return (
           <section key={release.id} className="card">
@@ -174,6 +202,60 @@ export default function ReleasesPage() {
                 Риск релиза: {riskReasons.join(" · ")}
               </p>
             )}
+
+            <div className="milestone-block">
+              <h3 className="release-section-title">Вехи</h3>
+              {release.milestones.length === 0 ? (
+                <p className="muted">Вехи не заданы.</p>
+              ) : (
+                <div className="milestone-grid">
+                  {release.milestones.map((milestone) => {
+                    const status = calcMilestoneStatus(milestone);
+                    return (
+                      <div
+                        key={milestone.id}
+                        className={`milestone-card milestone-${milestone.key} milestone-state-${status.state}`}
+                      >
+                        <div className="milestone-card-head">
+                          <label className="checkbox-row">
+                            <input
+                              type="checkbox"
+                              checked={milestone.done}
+                              onChange={(event) =>
+                                void toggleMilestone(
+                                  release,
+                                  milestone.id,
+                                  event.target.checked,
+                                )
+                              }
+                            />
+                            <strong className={milestone.done ? "done-text" : ""}>
+                              {milestone.title}
+                            </strong>
+                          </label>
+                          <span className={`badge badge-ms-${status.state}`}>
+                            {status.label}
+                          </span>
+                        </div>
+                        <input
+                          type="date"
+                          className="milestone-date"
+                          value={milestone.plannedDate ?? ""}
+                          onChange={(event) =>
+                            void changeMilestoneDate(
+                              release,
+                              milestone.id,
+                              event.target.value,
+                            )
+                          }
+                          aria-label={`Дата вехи ${milestone.title}`}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
             <div className="release-grid">
               <div>

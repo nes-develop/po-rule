@@ -71,6 +71,19 @@ const releaseBlockerSchema = z.object({
   resolved: z.boolean().optional(),
 });
 
+const milestoneSchema = z.object({
+  key: z.enum(["nt", "psi", "ift"]),
+  title: z.string().trim().min(1, "Название вехи обязательно"),
+  plannedDate: dateString.nullable().optional(),
+  done: z.boolean().optional(),
+});
+
+export const milestoneUpdateSchema = z.object({
+  title: z.string().trim().min(1, "Название вехи обязательно").optional(),
+  plannedDate: dateString.nullable().optional(),
+  done: z.boolean().optional(),
+});
+
 export const releaseCreateSchema = z.object({
   name: z.string().trim().min(1, "Название релиза обязательно"),
   version: z.string().trim().nullable().optional(),
@@ -78,6 +91,7 @@ export const releaseCreateSchema = z.object({
   status: releaseStatus.optional(),
   checklist: z.array(checklistItemSchema).optional(),
   blockers: z.array(releaseBlockerSchema).optional(),
+  milestones: z.array(milestoneSchema).optional(),
   taskIds: z.array(z.string()).optional(),
 });
 
@@ -103,6 +117,7 @@ export const noteCreateSchema = z.object({
   title: z.string().trim().min(1, "Заголовок заметки обязателен"),
   body: z.string().optional(),
   tags: z.array(z.string().trim().min(1)).optional(),
+  archived: z.boolean().optional(),
   taskId: z.string().nullable().optional(),
   goalId: z.string().nullable().optional(),
   sprintId: z.string().nullable().optional(),
