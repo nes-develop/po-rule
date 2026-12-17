@@ -13,6 +13,10 @@ export default function SprintsPage() {
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingSprint, setEditingSprint] = useState<Sprint | null>(null);
+  const [closingSprint, setClosingSprint] = useState<Sprint | null>(null);
+  // "keep" — оставить незакрытые задачи в спринте, "backlog" — в бэклог, иначе id спринта.
+  const [moveTarget, setMoveTarget] = useState<string>("backlog");
+  const [closing, setClosing] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -59,6 +63,29 @@ export default function SprintsPage() {
     setFormOpen(true);
   }
 
+  function openClose(sprint: Sprint) {
+    setClosingSprint(sprint);
+    setMoveTarget("backlog");
+    setError(null);
+  }
+
+  async function confirmClose() {
+    if (!closingSprint) return;
+    setClosing(true);
+    setError(null);
+    try {
+      const moveTo =
+        moveTarget === "keep" ? undefined : moveTarget === "backlog" ? null : moveTarget;
+      await api.closeSprint(closingSprint.id, moveTo);
+      setClosingSprint(null);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setClosing(false);
+    }
+  }
+
   return (
     <div className="page-section">
       <div className="toolbar">
@@ -82,17 +109,40 @@ export default function SprintsPage() {
 
       {sprints.map((sprint) => {
         const sprintTasks = tasks.filter((task) => task.sprintId === sprint.id);
+        const notDone = sprintTasks.filter((task) => task.status !== "done").length;
+        const otherOpenSprints = sprints.filter(
+          (item) => item.id !== sprint.id && !item.closedAt,
+        );
+        const isClosed = sprint.closedAt !== null;
+
         return (
           <section key={sprint.id} className="card">
             <div className="sprint-head">
               <div>
-                <h2>{sprint.name}</h2>
+                <div className="release-title">
+                  <h2>{sprint.name}</h2>
+                  {isClosed && <span className="badge badge-muted">Закрыт</span>}
+                </div>
                 {sprint.goal && <p className="muted">{sprint.goal}</p>}
+                {isClosed && sprint.closedAt && (
+                  <p className="muted">
+                    Закрыт: {new Date(sprint.closedAt).toLocaleString("ru-RU")}
+                  </p>
+                )}
               </div>
               <div className="sprint-head-right">
                 <span className="muted">
                   {formatDate(sprint.startDate)} — {formatDate(sprint.endDate)}
                 </span>
+                {!isClosed && (
+                  <button
+                    className="btn btn-secondary btn-small"
+                    title="Закрыть спринт"
+                    onClick={() => openClose(sprint)}
+                  >
+                    Закрыть спринт
+                  </button>
+                )}
                 <button className="icon-btn" title="Редактировать" onClick={() => openEdit(sprint)}>
                   ✎
                 </button>
@@ -105,6 +155,49 @@ export default function SprintsPage() {
                 </button>
               </div>
             </div>
+
+            {closingSprint?.id === sprint.id && (
+              <div className="close-panel">
+                <p>
+                  В спринте не закрыто задач: <strong>{notDone}</strong> из{" "}
+                  {sprintTasks.length}.
+                </p>
+                {notDone > 0 && (
+                  <label className="field">
+                    <span>Что сделать с незакрытыми задачами?</span>
+                    <select
+                      value={moveTarget}
+                      onChange={(event) => setMoveTarget(event.target.value)}
+                    >
+                      <option value="backlog">Перенести в бэклог (без спринта)</option>
+                      {otherOpenSprints.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          Перенести в «{item.name}»
+                        </option>
+                      ))}
+                      <option value="keep">Оставить в этом спринте</option>
+                    </select>
+                  </label>
+                )}
+                <div className="form-actions">
+                  <button
+                    className="btn btn-secondary"
+                    onClick={() => setClosingSprint(null)}
+                    disabled={closing}
+                  >
+                    Отмена
+                  </button>
+                  <button
+                    className="btn"
+                    onClick={() => void confirmClose()}
+                    disabled={closing}
+                  >
+                    {closing ? "Закрываю…" : "Подтвердить закрытие"}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <SprintProgress sprint={sprint} tasks={sprintTasks} />
           </section>
         );

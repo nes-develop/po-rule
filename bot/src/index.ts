@@ -25,6 +25,9 @@ const HELP = [
   "/releases — риски релизов",
   "/status — краткий статус по задачам",
   "/chatid — ID этого чата (для CHAT_ID в bot/.env)",
+  "",
+  "Любой обычный текст (не команда) сохраняется как заметка —",
+  "потом из её строк на вкладке «Заметки» можно сделать задачи.",
 ].join("\n");
 
 bot.command("start", (ctx) => ctx.reply(HELP));
@@ -77,6 +80,30 @@ bot.command("status", async (ctx) => {
       `Релизов с риском: ${riskyReleases}`,
     ].join("\n"),
   );
+});
+
+// Любой текст вне команд сохраняем как заметку.
+// Заголовок — дата и время, текст — полностью, построчно (каждая строка → задача).
+bot.on("message:text", async (ctx) => {
+  const text = ctx.message.text.trim();
+  if (text.length === 0) return;
+
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const title = `Заметка ${pad(now.getDate())}.${pad(now.getMonth() + 1)} ${pad(
+    now.getHours(),
+  )}:${pad(now.getMinutes())}`;
+
+  try {
+    const note = await api.createNote({ title, body: text });
+    const lineCount = text.split("\n").filter((line) => line.trim()).length;
+    await ctx.reply(
+      `📝 Заметка «${note.title}» сохранена (${lineCount} строк).\nОткрой вкладку «Заметки» в PO-панели — из строк можно делать задачи.`,
+    );
+  } catch (error) {
+    console.error("Не удалось сохранить заметку:", error);
+    await ctx.reply("Не удалось сохранить заметку — проверь, запущен ли API.");
+  }
 });
 
 void bot.start();

@@ -104,6 +104,8 @@ export interface Sprint {
   /** Порог "выбиваемся из спринта" в процентных пунктах (задаётся вручную). */
   deviationThreshold: number;
   createdAt: string;
+  /** Когда спринт закрыли (ISO), null — ещё открыт. */
+  closedAt: string | null;
 }
 
 /** Пункт чек-листа готовности релиза. */
@@ -307,7 +309,9 @@ export interface SprintProgress {
  * процент ниже ожидаемого больше чем на deviationThreshold пунктов — отстаём.
  */
 export function calcSprintProgress(
-  sprint: Pick<Sprint, "startDate" | "endDate" | "deviationThreshold">,
+  sprint: Pick<Sprint, "startDate" | "endDate" | "deviationThreshold"> & {
+    closedAt?: string | null;
+  },
   tasks: Pick<Task, "status">[],
   now: Date = new Date(),
 ): SprintProgress {
@@ -317,7 +321,11 @@ export function calcSprintProgress(
   let phase: SprintProgress["phase"];
   let expectedPercent: number;
 
-  if (now < start) {
+  if (sprint.closedAt) {
+    // Закрытый вручную спринт всегда считается завершённым.
+    phase = "finished";
+    expectedPercent = 100;
+  } else if (now < start) {
     phase = "upcoming";
     expectedPercent = 0;
   } else if (now > end) {
@@ -343,7 +351,7 @@ export function calcSprintProgress(
     phase === "active"
       ? deviation < -threshold
       : phase === "finished"
-        ? actualRounded < 100
+        ? total > 0 && actualRounded < 100
         : false;
 
   return {

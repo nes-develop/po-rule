@@ -61,6 +61,7 @@ export function toSprint(row: SprintRow): Sprint {
     endDate: row.endDate,
     deviationThreshold: row.deviationThreshold,
     createdAt: row.createdAt.toISOString(),
+    closedAt: row.closedAt ? row.closedAt.toISOString() : null,
   };
 }
 

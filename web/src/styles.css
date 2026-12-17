@@ -620,6 +620,28 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+/* --- Закрытие спринта --- */
+
+.close-panel {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.close-panel p {
+  margin: 0 0 8px;
+}
+
+.close-panel .field {
+  margin-bottom: 8px;
+}
+
+.close-panel .form-actions {
+  margin-top: 8px;
+}
+
 /* --- Настройки --- */
 
 .settings-section {

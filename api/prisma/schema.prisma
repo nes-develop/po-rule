@@ -26,8 +26,10 @@ model Sprint {
   goal               String?
   startDate          String // YYYY-MM-DD
   endDate            String // YYYY-MM-DD
-  deviationThreshold Int      @default(10)
-  createdAt          DateTime @default(now())
+  deviationThreshold Int       @default(10)
+  createdAt          DateTime  @default(now())
+  /// Когда спринт закрыли; null — ещё открыт.
+  closedAt           DateTime?
   tasks              Task[]
   notes              Note[]
 }

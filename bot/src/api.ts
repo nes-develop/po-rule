@@ -1,6 +1,7 @@
 import type {
   AppSettings,
   Goal,
+  Note,
   Release,
   Sprint,
   TaskWithRelations,
@@ -23,4 +24,22 @@ export const api = {
   tasks: () => get<TaskWithRelations[]>("/api/tasks"),
   releases: () => get<Release[]>("/api/releases"),
   goals: () => get<Goal[]>("/api/goals"),
+  createNote: async (data: { title: string; body: string; tags?: string[] }): Promise<Note> => {
+    const response = await fetch(`${API_URL}/api/notes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (!response.ok) {
+      let message = `API /api/notes: HTTP ${response.status}`;
+      try {
+        const body = (await response.json()) as { message?: string };
+        if (body.message) message = body.message;
+      } catch {
+        // тело не JSON
+      }
+      throw new Error(message);
+    }
+    return (await response.json()) as Note;
+  },
 };

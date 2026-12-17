@@ -94,6 +94,14 @@ export const api = {
   updateSprint: (id: string, data: Partial<SprintInput>) =>
     request<Sprint>(`/sprints/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
   deleteSprint: (id: string) => request<void>(`/sprints/${id}`, { method: "DELETE" }),
+  /** Закрыть спринт; moveToSprintId: null — в бэклог, id — другой спринт, не передано — оставить. */
+  closeSprint: (id: string, moveToSprintId?: string | null) =>
+    request<Sprint>(`/sprints/${id}/close`, {
+      method: "POST",
+      body: JSON.stringify(
+        moveToSprintId === undefined ? {} : { moveToSprintId },
+      ),
+    }),
 
   listTasks: () => request<TaskWithRelations[]>("/tasks"),
   createTask: (data: TaskInput) =>

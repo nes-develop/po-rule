@@ -31,6 +31,14 @@ export const sprintUpdateSchema = z.object({
   deviationThreshold: z.number().int().min(0).max(100).optional(),
 });
 
+export const sprintCloseSchema = z.object({
+  /**
+   * Куда перенести незакрытые задачи:
+   * не передано — оставить в спринте, null — в бэклог, строка — id спринта.
+   */
+  moveToSprintId: z.string().nullable().optional(),
+});
+
 // --- Задачи ----------------------------------------------------------------
 
 export const taskCreateSchema = z.object({
