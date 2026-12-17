@@ -28,6 +28,7 @@ export default function ReleasesPage() {
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingRelease, setEditingRelease] = useState<Release | null>(null);
+  const [view, setView] = useState<"active" | "archive">("active");
 
   const load = useCallback(async () => {
     try {
@@ -120,13 +121,36 @@ export default function ReleasesPage() {
     setFormOpen(true);
   }
 
+  const isClosedRelease = (release: Release) =>
+    release.status === "released" || release.status === "cancelled";
+
+  const activeReleases = releases.filter((release) => !isClosedRelease(release));
+  const archivedReleases = releases.filter(isClosedRelease);
+  const visibleReleases = view === "archive" ? archivedReleases : activeReleases;
+
   return (
     <div className="page-section">
       <div className="toolbar">
         <h2>Релизы</h2>
-        <button className="btn" onClick={openCreate}>
-          + Новый релиз
-        </button>
+        <div className="toolbar-right">
+          <div className="segmented">
+            <button
+              className={view === "active" ? "seg-btn seg-btn-active" : "seg-btn"}
+              onClick={() => setView("active")}
+            >
+              Активные ({activeReleases.length})
+            </button>
+            <button
+              className={view === "archive" ? "seg-btn seg-btn-active" : "seg-btn"}
+              onClick={() => setView("archive")}
+            >
+              Архив ({archivedReleases.length})
+            </button>
+          </div>
+          <button className="btn" onClick={openCreate}>
+            + Новый релиз
+          </button>
+        </div>
       </div>
 
       {error && <p className="status status-error">{error}</p>}
@@ -141,7 +165,17 @@ export default function ReleasesPage() {
         </div>
       )}
 
-      {releases.map((release) => {
+      {!loading && releases.length > 0 && visibleReleases.length === 0 && (
+        <div className="empty">
+          <p>
+            {view === "archive"
+              ? "В архиве пока пусто. Выпущенные и отменённые релизы будут появляться здесь."
+              : "Активных релизов нет. Создай новый или загляни в архив."}
+          </p>
+        </div>
+      )}
+
+      {visibleReleases.map((release) => {
         const readiness = calcReleaseReadiness(release);
 
         let daysLabel: string;
