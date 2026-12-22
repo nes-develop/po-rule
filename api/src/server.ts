@@ -7,6 +7,8 @@ import { taskRoutes } from "./routes/tasks";
 import { releaseRoutes } from "./routes/releases";
 import { goalRoutes } from "./routes/goals";
 import { noteRoutes } from "./routes/notes";
+import { teamRoutes } from "./routes/team";
+import { storyRoutes } from "./routes/stories";
 import { settingsRoutes } from "./routes/settings";
 import { searchRoutes } from "./routes/search";
 
@@ -45,6 +47,8 @@ await app.register(taskRoutes);
 await app.register(releaseRoutes);
 await app.register(goalRoutes);
 await app.register(noteRoutes);
+await app.register(teamRoutes);
+await app.register(storyRoutes);
 await app.register(settingsRoutes);
 await app.register(searchRoutes);
 

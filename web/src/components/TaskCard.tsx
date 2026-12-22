@@ -45,6 +45,12 @@ export default function TaskCard({ task, onEdit, onDelete, onChangeStatus }: Tas
         </div>
       </div>
 
+      {task.storyId && (
+        <div className="task-story-link" title="Story создана из этой задачи">
+          → Story создана
+        </div>
+      )}
+
       <h3 className="task-title">{task.title}</h3>
       {task.description && <p className="task-desc">{task.description}</p>}
 

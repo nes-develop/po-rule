@@ -2,6 +2,7 @@
 export type Tab =
   | "board"
   | "sprints"
+  | "stories"
   | "releases"
   | "goals"
   | "notes"

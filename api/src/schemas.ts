@@ -131,6 +131,41 @@ export const convertLineSchema = z.object({
   lineIndex: z.number().int().min(0, "Некорректный номер строки"),
 });
 
+// --- Команда ---------------------------------------------------------------
+
+export const teamMemberCreateSchema = z.object({
+  name: z.string().trim().min(1, "Имя участника обязательно"),
+  role: z.string().trim().nullable().optional(),
+});
+
+export const teamMemberUpdateSchema = teamMemberCreateSchema.partial();
+
+// --- Story -----------------------------------------------------------------
+
+const storyPhaseInputSchema = z.object({
+  id: z.string().optional(),
+  title: z.string().trim().min(1, "Название фазы обязательно").optional(),
+  ownerId: z.string().nullable().optional(),
+  plannedStart: dateString.nullable().optional(),
+  plannedEnd: dateString.nullable().optional(),
+  actualStart: dateString.nullable().optional(),
+  actualEnd: dateString.nullable().optional(),
+});
+
+export const storyCreateSchema = z.object({
+  title: z.string().trim().min(1, "Название Story обязательно"),
+  description: z.string().nullable().optional(),
+  goalId: z.string().nullable().optional(),
+  releaseId: z.string().nullable().optional(),
+  sprintId: z.string().nullable().optional(),
+  sourceTaskId: z.string().nullable().optional(),
+  phases: z.array(storyPhaseInputSchema).optional(),
+});
+
+export const storyUpdateSchema = storyCreateSchema
+  .omit({ sourceTaskId: true })
+  .partial();
+
 // --- Настройки -------------------------------------------------------------
 
 const timeString = z
@@ -144,6 +179,7 @@ export const settingsSchema = z.object({
   blockerAlertHours: z.number().int().min(1).max(168),
   releaseRiskDays: z.number().int().min(1).max(30),
   defaultReleaseChecklist: z.array(z.string().trim().min(1)),
+  storyPhases: z.array(z.string().trim().min(1)).min(1, "Нужна хотя бы одна фаза"),
 });
 
 /** Достаёт первое человекочитаемое сообщение об ошибке валидации. */

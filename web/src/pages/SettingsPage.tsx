@@ -5,12 +5,16 @@ import {
   type AppSettings,
 } from "@shared";
 import { api } from "../api";
+import TeamSection from "../components/TeamSection";
 
 /** Настройки приложения: уведомления бота и шаблон чек-листа релиза. */
 export default function SettingsPage() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [checklistText, setChecklistText] = useState(
     DEFAULT_SETTINGS.defaultReleaseChecklist.join("\n"),
+  );
+  const [storyPhasesText, setStoryPhasesText] = useState(
+    DEFAULT_SETTINGS.storyPhases.join("\n"),
   );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -25,6 +29,7 @@ export default function SettingsPage() {
         if (cancelled) return;
         setSettings(data);
         setChecklistText(data.defaultReleaseChecklist.join("\n"));
+        setStoryPhasesText(data.storyPhases.join("\n"));
       })
       .catch((err) => {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err));
@@ -48,16 +53,31 @@ export default function SettingsPage() {
       .map((line) => line.trim())
       .filter((line) => line.length > 0);
 
+    const storyPhases = storyPhasesText
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+
     if (checklist.length === 0) {
       setError("Шаблон чек-листа не может быть пустым");
       setSaving(false);
       return;
     }
+    if (storyPhases.length === 0) {
+      setError("Шаблон фаз Story не может быть пустым");
+      setSaving(false);
+      return;
+    }
 
     try {
-      const updated = await api.saveSettings({ ...settings, defaultReleaseChecklist: checklist });
+      const updated = await api.saveSettings({
+        ...settings,
+        defaultReleaseChecklist: checklist,
+        storyPhases,
+      });
       setSettings(updated);
       setChecklistText(updated.defaultReleaseChecklist.join("\n"));
+      setStoryPhasesText(updated.storyPhases.join("\n"));
       setSaved(true);
       window.setTimeout(() => setSaved(false), 2000);
     } catch (err) {
@@ -177,6 +197,21 @@ export default function SettingsPage() {
             </small>
           </label>
 
+          <h3 className="settings-section">Story</h3>
+
+          <label className="field">
+            <span>Шаблон фаз новой Story (по одной фазе на строку)</span>
+            <textarea
+              value={storyPhasesText}
+              onChange={(event) => setStoryPhasesText(event.target.value)}
+              rows={4}
+            />
+            <small className="muted">
+              По умолчанию: Аналитика → Разработка → Тестирование. Уже созданные
+              Story не меняются.
+            </small>
+          </label>
+
           <div className="form-actions">
             <button type="submit" className="btn" disabled={saving}>
               {saving ? "Сохраняю…" : "Сохранить настройки"}
@@ -184,6 +219,8 @@ export default function SettingsPage() {
           </div>
         </form>
       )}
+
+      {!loading && <TeamSection />}
     </div>
   );
 }

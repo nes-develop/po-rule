@@ -8,10 +8,13 @@ import type {
   Release as SharedRelease,
   ReleaseStatus,
   Sprint,
+  Story as SharedStory,
+  StoryPhase as SharedStoryPhase,
   Task as SharedTask,
   TaskStatus,
   TaskSummary,
   TaskWithRelations,
+  TeamMember as SharedTeamMember,
 } from "@po-panel/shared";
 import type { Prisma } from "./generated/prisma/client";
 
@@ -45,11 +48,24 @@ export const goalInclude = {
   },
 } satisfies Prisma.GoalInclude;
 
+/** Запрос Story вместе с фазами, владельцами фаз и привязками. */
+export const storyInclude = {
+  phases: {
+    orderBy: { order: "asc" },
+    include: { owner: true },
+  },
+  goal: { select: { id: true, title: true } },
+  release: { select: { id: true, name: true, status: true } },
+  sprint: { select: { id: true, name: true } },
+} satisfies Prisma.StoryInclude;
+
 export type SprintRow = Prisma.SprintGetPayload<object>;
 export type TaskRow = Prisma.TaskGetPayload<{ include: typeof taskInclude }>;
 export type ReleaseRow = Prisma.ReleaseGetPayload<{ include: typeof releaseInclude }>;
 export type GoalRow = Prisma.GoalGetPayload<{ include: typeof goalInclude }>;
 export type NoteRow = Prisma.NoteGetPayload<object>;
+export type TeamMemberRow = Prisma.TeamMemberGetPayload<object>;
+export type StoryRow = Prisma.StoryGetPayload<{ include: typeof storyInclude }>;
 
 function toSummary(row: { id: string; title: string; status: string }): TaskSummary {
   return { id: row.id, title: row.title, status: row.status as TaskStatus };
@@ -82,6 +98,7 @@ export function toTask(row: TaskRow): TaskWithRelations {
     updatedAt: row.updatedAt.toISOString(),
     completedAt: row.completedAt ? row.completedAt.toISOString() : null,
     sourceNoteId: row.sourceNoteId,
+    storyId: row.storyId,
   };
 
   return {
@@ -134,6 +151,47 @@ export function toGoal(row: GoalRow): SharedGoal {
       progress: update.progress,
       createdAt: update.createdAt.toISOString(),
     })),
+  };
+}
+
+export function toTeamMember(row: TeamMemberRow): SharedTeamMember {
+  return {
+    id: row.id,
+    name: row.name,
+    role: row.role,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export function toStory(row: StoryRow): SharedStory {
+  const phases: SharedStoryPhase[] = row.phases.map((phase) => ({
+    id: phase.id,
+    storyId: phase.storyId,
+    title: phase.title,
+    order: phase.order,
+    ownerId: phase.ownerId,
+    owner: phase.owner ? toTeamMember(phase.owner) : null,
+    plannedStart: phase.plannedStart,
+    plannedEnd: phase.plannedEnd,
+    actualStart: phase.actualStart,
+    actualEnd: phase.actualEnd,
+  }));
+
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    goalId: row.goalId,
+    releaseId: row.releaseId,
+    sprintId: row.sprintId,
+    goal: row.goal,
+    release: row.release
+      ? { ...row.release, status: row.release.status as ReleaseStatus }
+      : null,
+    sprint: row.sprint,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    phases,
   };
 }
 

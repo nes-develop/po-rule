@@ -12,8 +12,10 @@ import type {
   ReleaseStatus,
   SearchResults,
   Sprint,
+  Story,
   TaskStatus,
   TaskWithRelations,
+  TeamMember,
 } from "@shared";
 
 /** Ошибка запроса с сообщением от API (или общим, если тело не JSON). */
@@ -97,8 +99,49 @@ export interface NoteInput {
   sprintId?: string | null;
 }
 
+export interface TeamMemberInput {
+  name: string;
+  role?: string | null;
+}
+
+export interface StoryPhaseInput {
+  id?: string;
+  title?: string;
+  ownerId?: string | null;
+  plannedStart?: string | null;
+  plannedEnd?: string | null;
+  actualStart?: string | null;
+  actualEnd?: string | null;
+}
+
+export interface StoryInput {
+  title: string;
+  description?: string | null;
+  goalId?: string | null;
+  releaseId?: string | null;
+  sprintId?: string | null;
+  sourceTaskId?: string | null;
+  phases?: StoryPhaseInput[];
+}
+
 export const api = {
   health: () => request<HealthResponse>("/health"),
+
+  listTeam: () => request<TeamMember[]>("/team"),
+  createTeamMember: (data: TeamMemberInput) =>
+    request<TeamMember>("/team", { method: "POST", body: JSON.stringify(data) }),
+  updateTeamMember: (id: string, data: Partial<TeamMemberInput>) =>
+    request<TeamMember>(`/team/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteTeamMember: (id: string) => request<void>(`/team/${id}`, { method: "DELETE" }),
+
+  listStories: () => request<Story[]>("/stories"),
+  createStory: (data: StoryInput) =>
+    request<Story>("/stories", { method: "POST", body: JSON.stringify(data) }),
+  updateStory: (id: string, data: Partial<StoryInput>) =>
+    request<Story>(`/stories/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  deleteStory: (id: string) => request<void>(`/stories/${id}`, { method: "DELETE" }),
+  advanceStoryPhase: (id: string) =>
+    request<Story>(`/stories/${id}/advance`, { method: "POST" }),
 
   listSprints: () => request<Sprint[]>("/sprints"),
   createSprint: (data: SprintInput) =>

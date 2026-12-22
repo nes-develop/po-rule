@@ -1360,7 +1360,185 @@ code {
   flex-shrink: 0;
 }
 
+/* --- Story и фазы --- */
+
+.story-card {
+  border-left: 3px solid var(--purple);
+}
+
+.story-current-line {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.story-phases {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.story-phase {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--bg);
+}
+
+.story-phase-current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(91, 140, 255, 0.25);
+}
+
+.story-phase-done {
+  opacity: 0.75;
+}
+
+.story-phase-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.story-phase-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.story-phase-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.story-phases-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.story-phases-edit-title {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.story-phase-edit {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.story-phase-edit legend {
+  padding: 0 6px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.story-phase-dates {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.story-task-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.story-task-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.story-task-option:hover {
+  border-color: var(--accent);
+}
+
+.task-story-link {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(167, 139, 250, 0.15);
+  color: var(--purple);
+}
+
+/* --- Команда в настройках --- */
+
+.team-section {
+  margin-top: 16px;
+}
+
+.team-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.team-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.team-row-edit {
+  flex-wrap: wrap;
+}
+
+.team-row-edit input {
+  flex: 1;
+  min-width: 120px;
+}
+
+.team-name {
+  font-weight: 600;
+  flex: 1;
+}
+
+.team-add-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.team-add-form input {
+  flex: 1;
+  min-width: 140px;
+}
+
 @media (max-width: 640px) {
+  .story-phase-dates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .page {
     padding: 20px 14px 48px;
   }

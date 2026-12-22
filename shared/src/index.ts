@@ -83,6 +83,8 @@ export interface Task {
   completedAt: string | null;
   /** Из какой заметки/встречи создана задача (строка при конвертации). */
   sourceNoteId: string | null;
+  /** Story, созданная из этой задачи (задача остаётся в личном списке PO). */
+  storyId: string | null;
 }
 
 /** Краткая информация о задаче — для блокеров и связанных задач. */
@@ -215,8 +217,86 @@ export const DEFAULT_RELEASE_CHECKLIST = [
 export const RELEASE_RISK_DAYS = 7;
 
 // ---------------------------------------------------------------------------
+// Story и фазы
+// ---------------------------------------------------------------------------
+
+/** Участник команды — владелец фаз Story (справочник). */
+export interface TeamMember {
+  id: string;
+  name: string;
+  role: string | null;
+  createdAt: string;
+}
+
+/** Фаза Story: владелец, плановые и фактические даты (YYYY-MM-DD). */
+export interface StoryPhase {
+  id: string;
+  storyId: string;
+  title: string;
+  order: number;
+  ownerId: string | null;
+  owner: TeamMember | null;
+  plannedStart: string | null;
+  plannedEnd: string | null;
+  actualStart: string | null;
+  actualEnd: string | null;
+}
+
+/**
+ * Story — единица работы для команды (аналитика → разработка → тестирование → релиз).
+ * Фазы — отдельная ось от статусов задач; Story может жить без релиза и спринта.
+ */
+export interface Story {
+  id: string;
+  title: string;
+  description: string | null;
+  goalId: string | null;
+  releaseId: string | null;
+  sprintId: string | null;
+  goal: { id: string; title: string } | null;
+  release: { id: string; name: string; status: ReleaseStatus } | null;
+  sprint: { id: string; name: string } | null;
+  createdAt: string;
+  updatedAt: string;
+  phases: StoryPhase[];
+}
+
+/** Текущая фаза Story — первая по порядку без фактического окончания. */
+export function getCurrentStoryPhase(story: Pick<Story, "phases">): StoryPhase | null {
+  return (
+    [...story.phases]
+      .sort((a, b) => a.order - b.order)
+      .find((phase) => phase.actualEnd === null) ?? null
+  );
+}
+
+/** true, если все фазы Story имеют фактическое окончание. */
+export function isStoryDone(story: Pick<Story, "phases">): boolean {
+  return story.phases.length > 0 && story.phases.every((phase) => phase.actualEnd !== null);
+}
+
+/** Прогресс Story по пройденным фазам, % (0–100). */
+export function calcStoryProgress(story: Pick<Story, "phases">): number {
+  if (story.phases.length === 0) return 0;
+  const done = story.phases.filter((phase) => phase.actualEnd !== null).length;
+  return Math.round((done / story.phases.length) * 100);
+}
+
+/** Фаза просрочена: плановый конец уже прошёл, а фактического окончания нет. */
+export function isStoryPhaseOverdue(
+  phase: Pick<StoryPhase, "plannedEnd" | "actualEnd">,
+  now: Date = new Date(),
+): boolean {
+  if (!phase.plannedEnd || phase.actualEnd !== null) return false;
+  return phase.plannedEnd < localDateKey(now);
+}
+
+// ---------------------------------------------------------------------------
 // Настройки приложения (веб и бот)
 // ---------------------------------------------------------------------------
+
+/** Шаблон фаз для новых Story по умолчанию: аналитика → разработка → тестирование. */
+export const DEFAULT_STORY_PHASES = ["Аналитика", "Разработка", "Тестирование"];
 
 export interface AppSettings {
   /** Время утреннего дайджеста, HH:MM. */
@@ -231,6 +311,8 @@ export interface AppSettings {
   releaseRiskDays: number;
   /** Чек-лист, который подставляется новым релизам. */
   defaultReleaseChecklist: string[];
+  /** Шаблон фаз для новых Story (по порядку). */
+  storyPhases: string[];
 }
 
 export const WEEKDAY_LABELS = [
@@ -250,6 +332,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   blockerAlertHours: 24,
   releaseRiskDays: RELEASE_RISK_DAYS,
   defaultReleaseChecklist: DEFAULT_RELEASE_CHECKLIST,
+  storyPhases: DEFAULT_STORY_PHASES,
 };
 
 export interface ReleaseReadiness {
@@ -869,6 +952,12 @@ export const ITERATIONS: Iteration[] = [
     id: 4,
     title: "Telegram-бот",
     description: "Дайджест, алерты о блокерах и рисках релиза, чек-ин по целям",
+    done: true,
+  },
+  {
+    id: 5,
+    title: "Story и фазы",
+    description: "Story, фазы с владельцами и датами, справочник команды, Story из задачи",
     done: true,
   },
 ];

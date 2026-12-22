@@ -32,6 +32,17 @@ model Sprint {
   closedAt           DateTime?
   tasks              Task[]
   notes              Note[]
+  stories            Story[]
+}
+
+/// Справочник команды: владельцы фаз Story.
+model TeamMember {
+  id        String   @id @default(cuid())
+  name      String
+  role      String?
+  createdAt DateTime @default(now())
+
+  phases StoryPhase[]
 }
 
 /// Цель Product Owner'а: срок, статус и ручной прогресс.
@@ -47,6 +58,7 @@ model Goal {
 
   updates GoalUpdate[]
   notes   Note[]
+  stories Story[]
 }
 
 /// История изменений прогресса цели (для динамики в отчёте).
@@ -102,6 +114,9 @@ model Task {
   updatedAt   DateTime  @updatedAt
   /// Когда задачу перевели в "Готово"; null — ещё не закрыта.
   completedAt DateTime?
+  /// Story, созданная из этой задачи (задача остаётся в личном списке PO).
+  storyId     String?
+  story       Story?    @relation(fields: [storyId], references: [id], onDelete: SetNull)
 
   /// Зависимости, где эта задача — блокирующая (кого она блокирует).
   blocks   TaskDependency[] @relation("Blocker")
@@ -128,6 +143,47 @@ model Release {
   /// Обязательные вехи: НТ, ПСИ, ИФТ (регресс) — со своими датами.
   milestones ReleaseMilestone[]
   tasks     Task[]
+  stories   Story[]
+}
+
+/// Story — единица работы для команды: аналитика → разработка → тестирование → релиз.
+model Story {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  /// Квартальная цель (Epic), к которой относится Story.
+  goalId    String?
+  goal      Goal?    @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  /// Релиз, в который входит Story; null — бэклог/аналитика без релиза.
+  releaseId String?
+  release   Release? @relation(fields: [releaseId], references: [id], onDelete: SetNull)
+  /// Спринт, в котором Story сейчас делается; может меняться свободно.
+  sprintId  String?
+  sprint    Sprint?  @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+
+  phases StoryPhase[]
+  /// Задачи, из которых создана Story (обычно одна — источник).
+  tasks  Task[]
+}
+
+/// Фаза Story: владелец из справочника, плановые и фактические даты.
+model StoryPhase {
+  id      String @id @default(cuid())
+  storyId String
+  story   Story  @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  title   String
+  order   Int    @default(0)
+
+  ownerId String?
+  owner   TeamMember? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+
+  plannedStart String? // YYYY-MM-DD
+  plannedEnd   String?
+  actualStart  String?
+  actualEnd    String?
 }
 
 /// Веха релиза: обязательный шаг с плановой датой (НТ, ПСИ, ИФТ).

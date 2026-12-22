@@ -37,6 +37,20 @@ export function parseSettings(rows: { key: string; value: string }[]): AppSettin
       // повреждённое значение — оставляем дефолт
     }
   }
+  if (raw("storyPhases")) {
+    try {
+      const list = JSON.parse(raw("storyPhases")!) as unknown;
+      if (
+        Array.isArray(list) &&
+        list.length > 0 &&
+        list.every((item) => typeof item === "string")
+      ) {
+        result.storyPhases = list;
+      }
+    } catch {
+      // повреждённое значение — оставляем дефолт
+    }
+  }
 
   return result;
 }
@@ -62,6 +76,7 @@ export const settingsRoutes: FastifyPluginAsync = async (app) => {
       ["blockerAlertHours", String(data.blockerAlertHours)],
       ["releaseRiskDays", String(data.releaseRiskDays)],
       ["defaultReleaseChecklist", JSON.stringify(data.defaultReleaseChecklist)],
+      ["storyPhases", JSON.stringify(data.storyPhases)],
     ];
 
     await prisma.$transaction(

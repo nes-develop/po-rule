@@ -2,6 +2,7 @@ import { useState } from "react";
 import { PROJECT_NAME } from "@shared";
 import BoardPage from "./pages/BoardPage";
 import SprintsPage from "./pages/SprintsPage";
+import StoriesPage from "./pages/StoriesPage";
 import ReleasesPage from "./pages/ReleasesPage";
 import GoalsPage from "./pages/GoalsPage";
 import NotesPage from "./pages/NotesPage";
@@ -16,6 +17,7 @@ import type { Tab } from "./navigation";
 const TABS: { id: Tab; label: string }[] = [
   { id: "board", label: "Доска" },
   { id: "sprints", label: "Спринты" },
+  { id: "stories", label: "Story" },
   { id: "releases", label: "Релизы" },
   { id: "goals", label: "Цели" },
   { id: "notes", label: "Заметки" },
@@ -34,7 +36,7 @@ export default function App() {
         <div>
           <h1>{PROJECT_NAME}</h1>
           <p className="subtitle">
-            Задачи, спринты, релизы, цели, заметки и встречи — в одном месте
+            Задачи, спринты, Story, релизы, цели, заметки и встречи — в одном месте
           </p>
         </div>
         <div className="header-right">
@@ -57,6 +59,7 @@ export default function App() {
 
       {tab === "board" && <BoardPage />}
       {tab === "sprints" && <SprintsPage />}
+      {tab === "stories" && <StoriesPage />}
       {tab === "releases" && <ReleasesPage />}
       {tab === "goals" && <GoalsPage />}
       {tab === "notes" && <NotesPage />}
