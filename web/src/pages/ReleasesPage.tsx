@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   RELEASE_STATUS_LABELS,
   TASK_STATUS_LABELS,
@@ -6,10 +6,12 @@ import {
   calcReleaseReadiness,
   type Release,
   type ReleaseStatus,
+  type Story,
   type TaskWithRelations,
 } from "@shared";
 import { api } from "../api";
 import ReleaseForm from "../components/ReleaseForm";
+import ReleaseGantt from "../components/ReleaseGantt";
 import { formatDate } from "../utils/date";
 
 const STATUS_BADGE: Record<ReleaseStatus, string> = {
@@ -40,7 +42,9 @@ export default function ReleasesPage({
 }: ReleasesPageProps) {
   const [releases, setReleases] = useState<Release[]>([]);
   const [highlightId, setHighlightId] = useState<string | null>(null);
+  const focusTimers = useRef<{ scroll?: number; highlight?: number }>({});
   const [tasks, setTasks] = useState<TaskWithRelations[]>([]);
+  const [stories, setStories] = useState<Story[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -49,12 +53,14 @@ export default function ReleasesPage({
 
   const load = useCallback(async () => {
     try {
-      const [releaseList, taskList] = await Promise.all([
+      const [releaseList, taskList, storyList] = await Promise.all([
         api.listReleases(),
         api.listTasks(),
+        api.listStories(),
       ]);
       setReleases(releaseList);
       setTasks(taskList);
+      setStories(storyList);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -66,6 +72,14 @@ export default function ReleasesPage({
     void load().finally(() => setLoading(false));
   }, [load]);
 
+  useEffect(
+    () => () => {
+      window.clearTimeout(focusTimers.current.scroll);
+      window.clearTimeout(focusTimers.current.highlight);
+    },
+    [],
+  );
+
   // Переход на конкретный релиз: выбираем нужную вкладку, скроллим и подсвечиваем.
   useEffect(() => {
     if (!focusReleaseId || loading) return;
@@ -74,19 +88,20 @@ export default function ReleasesPage({
       onFocusHandled?.();
       return;
     }
+    window.clearTimeout(focusTimers.current.scroll);
+    window.clearTimeout(focusTimers.current.highlight);
     setView(isClosedRelease(target) ? "archive" : "active");
     setHighlightId(focusReleaseId);
-    const scrollTimer = window.setTimeout(() => {
+    onFocusHandled?.();
+    focusTimers.current.scroll = window.setTimeout(() => {
       document
         .getElementById(`release-${focusReleaseId}`)
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 60);
-    const highlightTimer = window.setTimeout(() => setHighlightId(null), 3200);
-    onFocusHandled?.();
-    return () => {
-      window.clearTimeout(scrollTimer);
-      window.clearTimeout(highlightTimer);
-    };
+    }, 120);
+    focusTimers.current.highlight = window.setTimeout(
+      () => setHighlightId(null),
+      3400,
+    );
   }, [focusReleaseId, loading, releases, onFocusHandled]);
 
   // Быстрое переключение пункта чек-листа прямо из карточки релиза.
@@ -372,6 +387,12 @@ export default function ReleasesPage({
                 </ul>
               )}
             </div>
+
+            <ReleaseGantt
+              release={release}
+              stories={stories.filter((story) => story.releaseId === release.id)}
+              onOpenStory={onOpenStory}
+            />
 
             <div className="release-grid">
               <div>

@@ -1662,3 +1662,398 @@ code {
     min-width: 0;
   }
 }
+
+/* --- Гант по Story на карточке релиза --- */
+
+.gantt-section {
+  margin-top: 18px;
+}
+
+.gantt-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gantt-section-head .release-section-title {
+  margin-bottom: 0;
+}
+
+.gantt {
+  display: flex;
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bg-elevated);
+}
+
+.gantt-side {
+  flex: 0 0 190px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+.gantt-side-head {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.gantt-side-row {
+  height: 46px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.gantt-side-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gantt-side-link:hover {
+  color: var(--accent);
+}
+
+.gantt-side-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gantt-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.gantt-canvas {
+  position: relative;
+}
+
+.gantt-header {
+  height: 44px;
+  position: relative;
+  border-bottom: 1px solid var(--border);
+}
+
+.gantt-header-months,
+.gantt-header-days {
+  height: 22px;
+  position: relative;
+}
+
+.gantt-month {
+  position: absolute;
+  top: 0;
+  height: 22px;
+  line-height: 22px;
+  padding-left: 4px;
+  border-left: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.gantt-day-label {
+  position: absolute;
+  top: 2px;
+  font-size: 10px;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 18px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.gantt-rows {
+  position: relative;
+}
+
+.gantt-row {
+  height: 46px;
+  position: relative;
+}
+
+.gantt-no-dates {
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+}
+
+.gantt-bar {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 20px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: #0f1115;
+  cursor: pointer;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.gantt-bar:hover {
+  filter: brightness(1.12);
+}
+
+.gantt-bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gantt-bar-flag {
+  flex-shrink: 0;
+  font-size: 11px;
+}
+
+.gantt-bar-done {
+  opacity: 0.5;
+}
+
+.gantt-bar-current {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.65);
+}
+
+.gantt-bar-overdue {
+  opacity: 1;
+  outline: 2px solid var(--error);
+  outline-offset: 1px;
+}
+
+.gantt-phase-0 {
+  background: #5b8cff;
+}
+
+.gantt-phase-1 {
+  background: #3ecf8e;
+}
+
+.gantt-phase-2 {
+  background: #f5b942;
+}
+
+.gantt-phase-3 {
+  background: #a78bfa;
+}
+
+.gantt-phase-4 {
+  background: #ff9a76;
+}
+
+.gantt-phase-5 {
+  background: #4dd0e1;
+}
+
+.gantt-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed var(--purple);
+  z-index: 3;
+  pointer-events: auto;
+}
+
+.gantt-line-ms {
+  border-left-color: var(--purple);
+}
+
+.gantt-line-psi {
+  border-left-color: var(--warn);
+}
+
+.gantt-line-ift {
+  border-left-color: var(--accent);
+}
+
+.gantt-line-today {
+  border-left: 2px solid var(--error);
+  z-index: 4;
+}
+
+.gantt-line-done {
+  opacity: 0.35;
+}
+
+.gantt-line-label {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  padding: 1px 4px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: var(--purple);
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.gantt-line-psi .gantt-line-label {
+  color: var(--warn);
+}
+
+.gantt-line-ift .gantt-line-label {
+  color: var(--accent);
+}
+
+.gantt-line-today .gantt-line-label {
+  top: 22px;
+  color: var(--error);
+}
+
+.gantt-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.gantt-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gantt-legend-bar {
+  width: 18px;
+  height: 10px;
+  border-radius: 3px;
+  background: linear-gradient(
+    to right,
+    #5b8cff 33%,
+    #3ecf8e 33% 66%,
+    #f5b942 66%
+  );
+}
+
+.gantt-legend-line {
+  width: 0;
+  height: 14px;
+  border-left: 1px dashed var(--purple);
+}
+
+.gantt-legend-today {
+  width: 0;
+  height: 14px;
+  border-left: 2px solid var(--error);
+}
+
+.attention-block {
+  margin-top: 16px;
+}
+
+.attention-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.attention-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--warn);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  font-size: 13px;
+}
+
+.attention-overdue,
+.attention-blocker {
+  border-left-color: var(--error);
+}
+
+.attention-milestone {
+  border-left-color: var(--purple);
+}
+
+.attention-badge {
+  flex-shrink: 0;
+}
+
+.attention-badge-overdue,
+.attention-badge-blocker {
+  background: rgba(255, 92, 108, 0.18);
+  color: var(--error);
+}
+
+.attention-badge-stuck {
+  background: rgba(245, 185, 66, 0.18);
+  color: var(--warn);
+}
+
+.attention-badge-milestone {
+  background: rgba(167, 139, 250, 0.18);
+  color: var(--purple);
+}
+
+.attention-meta {
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+.report-textarea {
+  width: 100%;
+  min-height: 320px;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.45;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px;
+}
+
+@media (max-width: 720px) {
+  .gantt-side {
+    flex-basis: 120px;
+  }
+
+  .gantt-side-sub {
+    display: none;
+  }
+}

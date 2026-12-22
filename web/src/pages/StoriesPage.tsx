@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_STORY_PHASES,
   RELEASE_STATUS_LABELS,
@@ -51,6 +51,7 @@ export default function StoriesPage({
 }: StoriesPageProps) {
   const [stories, setStories] = useState<Story[]>([]);
   const [highlightStoryId, setHighlightStoryId] = useState<string | null>(null);
+  const focusTimers = useRef<{ scroll?: number; highlight?: number }>({});
   const [goals, setGoals] = useState<Goal[]>([]);
   const [releases, setReleases] = useState<Release[]>([]);
   const [sprints, setSprints] = useState<Sprint[]>([]);
@@ -96,6 +97,16 @@ export default function StoriesPage({
     void load().finally(() => setLoading(false));
   }, [load]);
 
+  // Таймеры подсветки живут до следующего перехода или размонтирования,
+  // чтобы сброс фокуса наверху не отменял прокрутку.
+  useEffect(
+    () => () => {
+      window.clearTimeout(focusTimers.current.scroll);
+      window.clearTimeout(focusTimers.current.highlight);
+    },
+    [],
+  );
+
   // Переход на конкретную Story из релиза: выбираем нужный сегмент, скроллим и подсвечиваем.
   useEffect(() => {
     if (!focusStoryId || loading) return;
@@ -104,19 +115,20 @@ export default function StoriesPage({
       onFocusHandled?.();
       return;
     }
+    window.clearTimeout(focusTimers.current.scroll);
+    window.clearTimeout(focusTimers.current.highlight);
     setView(isStoryDone(target) ? "done" : "active");
     setHighlightStoryId(focusStoryId);
-    const scrollTimer = window.setTimeout(() => {
+    onFocusHandled?.();
+    focusTimers.current.scroll = window.setTimeout(() => {
       document
         .getElementById(`story-${focusStoryId}`)
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 60);
-    const highlightTimer = window.setTimeout(() => setHighlightStoryId(null), 3200);
-    onFocusHandled?.();
-    return () => {
-      window.clearTimeout(scrollTimer);
-      window.clearTimeout(highlightTimer);
-    };
+    }, 120);
+    focusTimers.current.highlight = window.setTimeout(
+      () => setHighlightStoryId(null),
+      3400,
+    );
   }, [focusStoryId, loading, stories, onFocusHandled]);
 
   function openCreate() {
