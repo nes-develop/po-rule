@@ -20,9 +20,23 @@ const STATUS_BADGE: Record<ReleaseStatus, string> = {
   cancelled: "badge-muted",
 };
 
-/** Страница релизов: статус, чек-лист, блокеры, связанные задачи, риск. */
-export default function ReleasesPage() {
+const isClosedRelease = (release: Release) =>
+  release.status === "released" || release.status === "cancelled";
+
+interface ReleasesPageProps {
+  /** Релиз, на который нужно перейти с другой вкладки (например, с карточки Story). */
+  focusReleaseId?: string | null;
+  /** Сообщить наверх, что фокус обработан. */
+  onFocusHandled?: () => void;
+}
+
+/** Страница релизов: статус, чек-лист, блокеры, задачи, Story, риск. */
+export default function ReleasesPage({
+  focusReleaseId,
+  onFocusHandled,
+}: ReleasesPageProps) {
   const [releases, setReleases] = useState<Release[]>([]);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
   const [tasks, setTasks] = useState<TaskWithRelations[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +62,29 @@ export default function ReleasesPage() {
     setLoading(true);
     void load().finally(() => setLoading(false));
   }, [load]);
+
+  // Переход на конкретный релиз: выбираем нужную вкладку, скроллим и подсвечиваем.
+  useEffect(() => {
+    if (!focusReleaseId || loading) return;
+    const target = releases.find((release) => release.id === focusReleaseId);
+    if (!target) {
+      onFocusHandled?.();
+      return;
+    }
+    setView(isClosedRelease(target) ? "archive" : "active");
+    setHighlightId(focusReleaseId);
+    const scrollTimer = window.setTimeout(() => {
+      document
+        .getElementById(`release-${focusReleaseId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+    const highlightTimer = window.setTimeout(() => setHighlightId(null), 3200);
+    onFocusHandled?.();
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(highlightTimer);
+    };
+  }, [focusReleaseId, loading, releases, onFocusHandled]);
 
   // Быстрое переключение пункта чек-листа прямо из карточки релиза.
   async function toggleChecklistItem(release: Release, itemId: string) {
@@ -121,9 +158,6 @@ export default function ReleasesPage() {
     setFormOpen(true);
   }
 
-  const isClosedRelease = (release: Release) =>
-    release.status === "released" || release.status === "cancelled";
-
   const activeReleases = releases.filter((release) => !isClosedRelease(release));
   const archivedReleases = releases.filter(isClosedRelease);
   const visibleReleases = view === "archive" ? archivedReleases : activeReleases;
@@ -196,7 +230,11 @@ export default function ReleasesPage() {
         }
 
         return (
-          <section key={release.id} className="card">
+          <section
+            key={release.id}
+            id={`release-${release.id}`}
+            className={`card${highlightId === release.id ? " card-focus" : ""}`}
+          >
             <div className="sprint-head">
               <div>
                 <div className="release-title">
@@ -288,6 +326,40 @@ export default function ReleasesPage() {
                     );
                   })}
                 </div>
+              )}
+            </div>
+
+            <div className="release-stories">
+              <h3 className="release-section-title">
+                Story релиза ({release.stories.length})
+              </h3>
+              {release.stories.length === 0 ? (
+                <p className="muted">
+                  Story не привязаны. Привязать можно в форме Story (поле «Релиз»).
+                </p>
+              ) : (
+                <ul className="check-list">
+                  {release.stories.map((story) => (
+                    <li key={story.id} className="release-story">
+                      <span>
+                        {story.title}
+                        {story.sprint && (
+                          <span className="muted"> · {story.sprint.name}</span>
+                        )}
+                      </span>
+                      <span className="release-story-badges">
+                        <span className="badge badge-muted">
+                          {story.phasesDone}/{story.phasesTotal} фаз
+                        </span>
+                        {story.phasesCompleted ? (
+                          <span className="badge badge-ok">✓ Завершена</span>
+                        ) : (
+                          <span className="badge badge-info">В работе</span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
 

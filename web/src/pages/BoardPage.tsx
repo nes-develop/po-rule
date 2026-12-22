@@ -5,6 +5,7 @@ import {
   type Sprint,
   type TaskStatus,
   type TaskWithRelations,
+  type TeamMember,
 } from "@shared";
 import { api } from "../api";
 import SprintProgress from "../components/SprintProgress";
@@ -16,6 +17,7 @@ import { todayStr } from "../utils/date";
 export default function BoardPage() {
   const [sprints, setSprints] = useState<Sprint[]>([]);
   const [tasks, setTasks] = useState<TaskWithRelations[]>([]);
+  const [team, setTeam] = useState<TeamMember[]>([]);
   const [selectedSprintId, setSelectedSprintId] = useState<string>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -27,12 +29,14 @@ export default function BoardPage() {
 
   const load = useCallback(async () => {
     try {
-      const [sprintList, taskList] = await Promise.all([
+      const [sprintList, taskList, teamList] = await Promise.all([
         api.listSprints(),
         api.listTasks(),
+        api.listTeam(),
       ]);
       setSprints(sprintList);
       setTasks(taskList);
+      setTeam(teamList);
       setError(null);
 
       // При первой загрузке выбираем активный спринт, если он есть.
@@ -245,6 +249,7 @@ export default function BoardPage() {
           task={editingTask}
           allTasks={tasks}
           sprints={sprints}
+          team={team}
           defaultSprintId={selectedSprint?.id}
           onClose={() => setFormOpen(false)}
           onSaved={() => void load()}

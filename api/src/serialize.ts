@@ -32,12 +32,21 @@ export const taskInclude = {
   },
 } satisfies Prisma.TaskInclude;
 
-/** Запрос релиза вместе с чек-листом, блокерами, вехами и связанными задачами. */
+/** Запрос релиза вместе с чек-листом, блокерами, вехами, задачами и Story. */
 export const releaseInclude = {
   checklist: { orderBy: { order: "asc" } },
   blockers: true,
   milestones: { orderBy: { order: "asc" } },
   tasks: { select: { id: true, title: true, status: true } },
+  stories: {
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      title: true,
+      sprint: { select: { id: true, name: true } },
+      phases: { select: { actualEnd: true } },
+    },
+  },
 } satisfies Prisma.ReleaseInclude;
 
 /** Запрос цели вместе с историей прогресса. */
@@ -134,6 +143,18 @@ export function toRelease(row: ReleaseRow): SharedRelease {
       done: milestone.done,
     })),
     tasks: row.tasks.map(toSummary),
+    stories: row.stories.map((story) => {
+      const phasesTotal = story.phases.length;
+      const phasesDone = story.phases.filter((phase) => phase.actualEnd !== null).length;
+      return {
+        id: story.id,
+        title: story.title,
+        phasesDone,
+        phasesTotal,
+        phasesCompleted: phasesTotal > 0 && phasesDone === phasesTotal,
+        sprint: story.sprint,
+      };
+    }),
   };
 }
 

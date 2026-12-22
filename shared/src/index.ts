@@ -141,6 +141,17 @@ export interface ReleaseMilestone {
   done: boolean;
 }
 
+/** Краткая сводка о Story внутри карточки релиза. */
+export interface ReleaseStory {
+  id: string;
+  title: string;
+  phasesDone: number;
+  phasesTotal: number;
+  /** Все фазы Story фактически пройдены. */
+  phasesCompleted: boolean;
+  sprint: { id: string; name: string } | null;
+}
+
 export interface Release {
   id: string;
   name: string;
@@ -155,6 +166,8 @@ export interface Release {
   milestones: ReleaseMilestone[];
   /** Связанные задачи релиза. */
   tasks: TaskSummary[];
+  /** Story, привязанные к релизу. */
+  stories: ReleaseStory[];
 }
 
 /** Вехи, которые создаются у нового релиза автоматически. */
@@ -271,8 +284,23 @@ export function getCurrentStoryPhase(story: Pick<Story, "phases">): StoryPhase |
 }
 
 /** true, если все фазы Story имеют фактическое окончание. */
-export function isStoryDone(story: Pick<Story, "phases">): boolean {
+export function areAllStoryPhasesDone(story: Pick<Story, "phases">): boolean {
   return story.phases.length > 0 && story.phases.every((phase) => phase.actualEnd !== null);
+}
+
+/**
+ * Story завершена, когда все фазы пройдены И Story привязана к релизу.
+ * Без релиза работа по фазам закончена, но Story ещё не закрыта.
+ */
+export function isStoryDone(story: Pick<Story, "phases" | "releaseId">): boolean {
+  return areAllStoryPhasesDone(story) && story.releaseId !== null;
+}
+
+/** Все фазы пройдены, но релиз не привязан — Story ждёт релиза. */
+export function isStoryAwaitingRelease(
+  story: Pick<Story, "phases" | "releaseId">,
+): boolean {
+  return areAllStoryPhasesDone(story) && story.releaseId === null;
 }
 
 /** Прогресс Story по пройденным фазам, % (0–100). */

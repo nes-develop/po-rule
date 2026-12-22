@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { PROJECT_NAME } from "@shared";
 import BoardPage from "./pages/BoardPage";
 import SprintsPage from "./pages/SprintsPage";
@@ -29,6 +29,14 @@ const TABS: { id: Tab; label: string }[] = [
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("board");
+  const [releaseFocusId, setReleaseFocusId] = useState<string | null>(null);
+
+  const openRelease = useCallback((releaseId: string) => {
+    setReleaseFocusId(releaseId);
+    setTab("releases");
+  }, []);
+
+  const clearReleaseFocus = useCallback(() => setReleaseFocusId(null), []);
 
   return (
     <div className="page">
@@ -59,8 +67,13 @@ export default function App() {
 
       {tab === "board" && <BoardPage />}
       {tab === "sprints" && <SprintsPage />}
-      {tab === "stories" && <StoriesPage />}
-      {tab === "releases" && <ReleasesPage />}
+      {tab === "stories" && <StoriesPage onOpenRelease={openRelease} />}
+      {tab === "releases" && (
+        <ReleasesPage
+          focusReleaseId={releaseFocusId}
+          onFocusHandled={clearReleaseFocus}
+        />
+      )}
       {tab === "goals" && <GoalsPage />}
       {tab === "notes" && <NotesPage />}
       {tab === "meetings" && <MeetingsPage />}

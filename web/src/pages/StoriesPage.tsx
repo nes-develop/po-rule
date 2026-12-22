@@ -3,8 +3,10 @@ import {
   DEFAULT_STORY_PHASES,
   RELEASE_STATUS_LABELS,
   TASK_STATUS_LABELS,
+  areAllStoryPhasesDone,
   calcStoryProgress,
   getCurrentStoryPhase,
+  isStoryAwaitingRelease,
   isStoryDone,
   isStoryPhaseOverdue,
   type Goal,
@@ -31,8 +33,13 @@ function phaseActualRange(phase: StoryPhase): string {
   return formatRange(phase.actualStart, phase.actualEnd);
 }
 
+interface StoriesPageProps {
+  /** Перейти на вкладку «Релизы» и показать нужный релиз. */
+  onOpenRelease?: (releaseId: string) => void;
+}
+
 /** Страница Story: список, фазы с владельцами и датами, «продвинуть фазу». */
-export default function StoriesPage() {
+export default function StoriesPage({ onOpenRelease }: StoriesPageProps) {
   const [stories, setStories] = useState<Story[]>([]);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [releases, setReleases] = useState<Release[]>([]);
@@ -113,10 +120,13 @@ export default function StoriesPage() {
     try {
       const updated = await api.advanceStoryPhase(story.id);
       const done = isStoryDone(updated);
+      const awaitingRelease = isStoryAwaitingRelease(updated);
       setMessage(
         done
           ? `Story «${updated.title}» завершена — все фазы пройдены.`
-          : `Фаза «${getCurrentStoryPhase(updated)?.title ?? ""}» стала текущей.`,
+          : awaitingRelease
+            ? `Story «${updated.title}»: все фазы пройдены, но релиз не привязан — Story не закрыта.`
+            : `Фаза «${getCurrentStoryPhase(updated)?.title ?? ""}» стала текущей.`,
       );
       window.setTimeout(() => setMessage(null), 3000);
       await load();
@@ -201,7 +211,9 @@ export default function StoriesPage() {
 
       {visibleStories.map((story) => {
         const current = getCurrentStoryPhase(story);
+        const allPhasesDone = areAllStoryPhasesDone(story);
         const done = isStoryDone(story);
+        const awaitingRelease = isStoryAwaitingRelease(story);
         const progress = calcStoryProgress(story);
 
         return (
@@ -211,14 +223,24 @@ export default function StoriesPage() {
                 <div className="release-title">
                   <h2>{story.title}</h2>
                   {done && <span className="badge badge-ok">Завершена</span>}
+                  {awaitingRelease && (
+                    <span className="badge badge-warn">Фазы пройдены · нужен релиз</span>
+                  )}
                   {story.goal && (
                     <span className="badge badge-info">🎯 {story.goal.title}</span>
                   )}
                   {story.release && (
-                    <span className="badge badge-purple">
+                    <button
+                      type="button"
+                      className="badge badge-purple"
+                      title="Открыть релиз и посмотреть его связи"
+                      onClick={() =>
+                        story.releaseId && onOpenRelease?.(story.releaseId)
+                      }
+                    >
                       🚀 {story.release.name} ·{" "}
-                      {RELEASE_STATUS_LABELS[story.release.status]}
-                    </span>
+                      {RELEASE_STATUS_LABELS[story.release.status]} →
+                    </button>
                   )}
                   {story.sprint && (
                     <span className="badge badge-muted">🏃 {story.sprint.name}</span>
@@ -253,7 +275,12 @@ export default function StoriesPage() {
 
             <div className="story-current-line">
               {done ? (
-                <span className="muted">Все фазы пройдены.</span>
+                <span className="muted">Все фазы пройдены. Story завершена.</span>
+              ) : awaitingRelease ? (
+                <span className="muted">
+                  Все фазы пройдены, но Story не привязана к релизу — добавь
+                  релиз в ✎, чтобы завершить.
+                </span>
               ) : current ? (
                 <span>
                   Текущая фаза: <strong>{current.title}</strong>
@@ -319,9 +346,13 @@ export default function StoriesPage() {
               <button
                 className="btn btn-secondary btn-small"
                 onClick={() => void advancePhase(story)}
-                disabled={done}
+                disabled={allPhasesDone}
               >
-                {done ? "Все фазы пройдены" : "Продвинуть фазу →"}
+                {allPhasesDone
+                  ? done
+                    ? "Все фазы пройдены"
+                    : "Ждёт привязки к релизу"
+                  : "Продвинуть фазу →"}
               </button>
             </div>
           </section>

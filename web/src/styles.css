@@ -251,6 +251,17 @@ body {
   color: var(--text-muted);
 }
 
+/* Кликабельные бейджи (например, релиз в карточке Story). */
+button.badge {
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+button.badge:hover {
+  filter: brightness(1.15);
+}
+
 .empty {
   display: flex;
   flex-direction: column;
@@ -554,6 +565,30 @@ textarea {
   justify-content: space-between;
   gap: 8px;
   font-size: 13px;
+}
+
+.release-stories {
+  margin-top: 14px;
+}
+
+.release-story {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.release-story-badges {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.card-focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .btn-small {

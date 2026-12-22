@@ -8,6 +8,7 @@ import {
   type Sprint,
   type TaskStatus,
   type TaskWithRelations,
+  type TeamMember,
 } from "@shared";
 import { api, type TaskInput } from "../api";
 import Modal from "./Modal";
@@ -17,6 +18,8 @@ interface TaskFormProps {
   task: TaskWithRelations | null;
   allTasks: TaskWithRelations[];
   sprints: Sprint[];
+  /** Справочник команды — из него выбирается исполнитель. */
+  team: TeamMember[];
   /** Спринт по умолчанию при создании (если выбран на доске). */
   defaultSprintId?: string;
   onClose: () => void;
@@ -28,6 +31,7 @@ export default function TaskForm({
   task,
   allTasks,
   sprints,
+  team,
   defaultSprintId,
   onClose,
   onSaved,
@@ -177,11 +181,24 @@ export default function TaskForm({
 
         <label className="field">
           <span>Исполнитель</span>
-          <input
+          <select
             value={assignee}
             onChange={(event) => setAssignee(event.target.value)}
-            placeholder="Имя или роль"
-          />
+          >
+            <option value="">— не назначен —</option>
+            {assignee && !team.some((member) => member.name === assignee) && (
+              <option value={assignee}>{assignee} (не в справочнике)</option>
+            )}
+            {team.map((member) => (
+              <option key={member.id} value={member.name}>
+                {member.name}
+                {member.role ? ` — ${member.role}` : ""}
+              </option>
+            ))}
+          </select>
+          <small className="muted field-hint">
+            Справочник команды — в «Настройки» → «Команда».
+          </small>
         </label>
 
         {task && otherTasks.length > 0 && (
