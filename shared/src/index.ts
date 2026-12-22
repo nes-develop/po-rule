@@ -253,6 +253,8 @@ export interface StoryPhase {
   plannedEnd: string | null;
   actualStart: string | null;
   actualEnd: string | null;
+  /** Фаза не нужна в этой Story (например, аналитика для тех. задачи). */
+  skipped: boolean;
 }
 
 /**
@@ -274,18 +276,55 @@ export interface Story {
   phases: StoryPhase[];
 }
 
-/** Текущая фаза Story — первая по порядку без фактического окончания. */
+/** Фаза пройдена: есть факт окончания или фаза явно пропущена. */
+export function isStoryPhasePassed(
+  phase: Pick<StoryPhase, "skipped" | "actualEnd">,
+): boolean {
+  return phase.skipped || phase.actualEnd !== null;
+}
+
+/** Текущая фаза Story — первая по порядку непройденная (не закрытая и не пропущенная). */
 export function getCurrentStoryPhase(story: Pick<Story, "phases">): StoryPhase | null {
   return (
     [...story.phases]
       .sort((a, b) => a.order - b.order)
-      .find((phase) => phase.actualEnd === null) ?? null
+      .find((phase) => !isStoryPhasePassed(phase)) ?? null
   );
 }
 
-/** true, если все фазы Story имеют фактическое окончание. */
+/** true, если все фазы Story пройдены (закрыты или пропущены). */
 export function areAllStoryPhasesDone(story: Pick<Story, "phases">): boolean {
-  return story.phases.length > 0 && story.phases.every((phase) => phase.actualEnd !== null);
+  return story.phases.length > 0 && story.phases.every(isStoryPhasePassed);
+}
+
+export interface StoryPhaseOrderIssue {
+  /** Фаза, которую пытаются закрыть/пропустить раньше времени. */
+  phaseTitle: string;
+  /** Предыдущая непройденная фаза. */
+  previousTitle: string;
+}
+
+/**
+ * Проверяет порядок фаз: закрыть или пропустить фазу можно, только если все
+ * предыдущие фазы уже закрыты или пропущены. Так «Тестирование» не закроется
+ * без «Разработки», а «Разработку» без «Аналитики» можно — явно пропустив её.
+ */
+export function findStoryPhaseOrderIssue(
+  phases: Pick<StoryPhase, "title" | "actualEnd" | "skipped">[],
+): StoryPhaseOrderIssue | null {
+  let pendingTitle: string | null = null;
+  for (const phase of phases) {
+    // Явный пропуск можно поставить заранее — он не «закрывает» фазу раньше времени.
+    if (phase.skipped) continue;
+    if (phase.actualEnd !== null) {
+      if (pendingTitle !== null) {
+        return { phaseTitle: phase.title, previousTitle: pendingTitle };
+      }
+    } else if (pendingTitle === null) {
+      pendingTitle = phase.title;
+    }
+  }
+  return null;
 }
 
 /**
@@ -303,19 +342,24 @@ export function isStoryAwaitingRelease(
   return areAllStoryPhasesDone(story) && story.releaseId === null;
 }
 
-/** Прогресс Story по пройденным фазам, % (0–100). */
+/**
+ * Прогресс Story по фазам, % (0–100). Пропущенные фазы в знаменатель не входят:
+ * если аналитика пропущена, а разработка и тестирование закрыты — это 100%.
+ */
 export function calcStoryProgress(story: Pick<Story, "phases">): number {
   if (story.phases.length === 0) return 0;
-  const done = story.phases.filter((phase) => phase.actualEnd !== null).length;
-  return Math.round((done / story.phases.length) * 100);
+  const active = story.phases.filter((phase) => !phase.skipped);
+  if (active.length === 0) return 100;
+  const done = active.filter((phase) => phase.actualEnd !== null).length;
+  return Math.round((done / active.length) * 100);
 }
 
-/** Фаза просрочена: плановый конец уже прошёл, а фактического окончания нет. */
+/** Фаза просрочена: плановый конец уже прошёл, а фаза не пройдена. */
 export function isStoryPhaseOverdue(
-  phase: Pick<StoryPhase, "plannedEnd" | "actualEnd">,
+  phase: Pick<StoryPhase, "plannedEnd" | "actualEnd" | "skipped">,
   now: Date = new Date(),
 ): boolean {
-  if (!phase.plannedEnd || phase.actualEnd !== null) return false;
+  if (!phase.plannedEnd || isStoryPhasePassed(phase)) return false;
   return phase.plannedEnd < localDateKey(now);
 }
 

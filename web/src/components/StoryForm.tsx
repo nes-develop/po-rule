@@ -19,6 +19,7 @@ interface PhaseDraft {
   plannedEnd: string;
   actualStart: string;
   actualEnd: string;
+  skipped: boolean;
 }
 
 interface StoryFormProps {
@@ -44,6 +45,7 @@ function emptyPhase(title: string): PhaseDraft {
     plannedEnd: "",
     actualStart: "",
     actualEnd: "",
+    skipped: false,
   };
 }
 
@@ -76,6 +78,7 @@ export default function StoryForm({
           plannedEnd: phase.plannedEnd ?? "",
           actualStart: phase.actualStart ?? "",
           actualEnd: phase.actualEnd ?? "",
+          skipped: phase.skipped,
         }))
       : phaseTemplate.map(emptyPhase),
   );
@@ -113,8 +116,9 @@ export default function StoryForm({
         ownerId: phase.ownerId || null,
         plannedStart: phase.plannedStart || null,
         plannedEnd: phase.plannedEnd || null,
-        actualStart: phase.actualStart || null,
-        actualEnd: phase.actualEnd || null,
+        actualStart: phase.skipped ? null : phase.actualStart || null,
+        actualEnd: phase.skipped ? null : phase.actualEnd || null,
+        skipped: phase.skipped,
       }));
 
       const payload: StoryInput = {
@@ -254,6 +258,25 @@ export default function StoryForm({
                 </select>
               </label>
 
+              <label className="checkbox-row story-phase-skip">
+                <input
+                  type="checkbox"
+                  checked={phase.skipped}
+                  onChange={(event) =>
+                    updatePhase(
+                      index,
+                      event.target.checked
+                        ? { skipped: true, actualStart: "", actualEnd: "" }
+                        : { skipped: false },
+                    )
+                  }
+                />
+                <span>
+                  Пропустить фазу (не нужна в этой Story — например, аналитика для
+                  тех. задачи)
+                </span>
+              </label>
+
               <div className="story-phase-dates">
                 <label className="field">
                   <span>План: начало</span>
@@ -280,6 +303,7 @@ export default function StoryForm({
                   <input
                     type="date"
                     value={phase.actualStart}
+                    disabled={phase.skipped}
                     onChange={(event) =>
                       updatePhase(index, { actualStart: event.target.value })
                     }
@@ -290,6 +314,7 @@ export default function StoryForm({
                   <input
                     type="date"
                     value={phase.actualEnd}
+                    disabled={phase.skipped}
                     onChange={(event) =>
                       updatePhase(index, { actualEnd: event.target.value })
                     }

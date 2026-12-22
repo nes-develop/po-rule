@@ -44,7 +44,7 @@ export const releaseInclude = {
       id: true,
       title: true,
       sprint: { select: { id: true, name: true } },
-      phases: { select: { actualEnd: true } },
+      phases: { select: { actualEnd: true, skipped: true } },
     },
   },
 } satisfies Prisma.ReleaseInclude;
@@ -144,8 +144,9 @@ export function toRelease(row: ReleaseRow): SharedRelease {
     })),
     tasks: row.tasks.map(toSummary),
     stories: row.stories.map((story) => {
-      const phasesTotal = story.phases.length;
-      const phasesDone = story.phases.filter((phase) => phase.actualEnd !== null).length;
+      const activePhases = story.phases.filter((phase) => !phase.skipped);
+      const phasesTotal = activePhases.length;
+      const phasesDone = activePhases.filter((phase) => phase.actualEnd !== null).length;
       return {
         id: story.id,
         title: story.title,
@@ -196,6 +197,7 @@ export function toStory(row: StoryRow): SharedStory {
     plannedEnd: phase.plannedEnd,
     actualStart: phase.actualStart,
     actualEnd: phase.actualEnd,
+    skipped: phase.skipped,
   }));
 
   return {

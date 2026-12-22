@@ -30,6 +30,7 @@ const TABS: { id: Tab; label: string }[] = [
 export default function App() {
   const [tab, setTab] = useState<Tab>("board");
   const [releaseFocusId, setReleaseFocusId] = useState<string | null>(null);
+  const [storyFocusId, setStoryFocusId] = useState<string | null>(null);
 
   const openRelease = useCallback((releaseId: string) => {
     setReleaseFocusId(releaseId);
@@ -37,6 +38,13 @@ export default function App() {
   }, []);
 
   const clearReleaseFocus = useCallback(() => setReleaseFocusId(null), []);
+
+  const openStory = useCallback((storyId: string) => {
+    setStoryFocusId(storyId);
+    setTab("stories");
+  }, []);
+
+  const clearStoryFocus = useCallback(() => setStoryFocusId(null), []);
 
   return (
     <div className="page">
@@ -67,11 +75,18 @@ export default function App() {
 
       {tab === "board" && <BoardPage />}
       {tab === "sprints" && <SprintsPage />}
-      {tab === "stories" && <StoriesPage onOpenRelease={openRelease} />}
+      {tab === "stories" && (
+        <StoriesPage
+          onOpenRelease={openRelease}
+          focusStoryId={storyFocusId}
+          onFocusHandled={clearStoryFocus}
+        />
+      )}
       {tab === "releases" && (
         <ReleasesPage
           focusReleaseId={releaseFocusId}
           onFocusHandled={clearReleaseFocus}
+          onOpenStory={openStory}
         />
       )}
       {tab === "goals" && <GoalsPage />}

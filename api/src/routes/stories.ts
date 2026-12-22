@@ -1,5 +1,9 @@
 import type { FastifyPluginAsync } from "fastify";
-import { localDateKey } from "@po-panel/shared";
+import {
+  findStoryPhaseOrderIssue,
+  isStoryPhasePassed,
+  localDateKey,
+} from "@po-panel/shared";
 import { prisma } from "../db";
 import { firstIssue, storyCreateSchema, storyUpdateSchema } from "../schemas";
 import { storyInclude, toStory } from "../serialize";
@@ -7,6 +11,15 @@ import { parseSettings } from "./settings";
 
 async function loadStory(id: string) {
   return prisma.story.findUnique({ where: { id }, include: storyInclude });
+}
+
+/** Проверяет, что фазы закрываются по порядку; пропущенные фазы порядок не ломают. */
+function phaseOrderError(
+  phases: { title: string; actualEnd: string | null; skipped: boolean }[],
+): string | null {
+  const issue = findStoryPhaseOrderIssue(phases);
+  if (!issue) return null;
+  return `Нельзя закрыть фазу «${issue.phaseTitle}», пока не пройдена фаза «${issue.previousTitle}». Если фаза не нужна — отметь её «Пропущена».`;
 }
 
 /** Шаблон фаз из настроек (по умолчанию аналитика → разработка → тестирование). */
@@ -56,15 +69,19 @@ export const storyRoutes: FastifyPluginAsync = async (app) => {
 
     const phases =
       data.phases && data.phases.length > 0
-        ? data.phases.map((phase, index) => ({
-            title: phase.title ?? phaseTemplate?.[index] ?? `Фаза ${index + 1}`,
-            order: index,
-            ownerId: phase.ownerId || null,
-            plannedStart: phase.plannedStart || null,
-            plannedEnd: phase.plannedEnd || null,
-            actualStart: phase.actualStart || null,
-            actualEnd: phase.actualEnd || null,
-          }))
+        ? data.phases.map((phase, index) => {
+            const skipped = phase.skipped ?? false;
+            return {
+              title: phase.title ?? phaseTemplate?.[index] ?? `Фаза ${index + 1}`,
+              order: index,
+              ownerId: phase.ownerId || null,
+              plannedStart: phase.plannedStart || null,
+              plannedEnd: phase.plannedEnd || null,
+              actualStart: skipped ? null : phase.actualStart || null,
+              actualEnd: skipped ? null : phase.actualEnd || null,
+              skipped,
+            };
+          })
         : (phaseTemplate ?? []).map((title, index) => ({
             title,
             order: index,
@@ -73,7 +90,13 @@ export const storyRoutes: FastifyPluginAsync = async (app) => {
             plannedEnd: null,
             actualStart: null,
             actualEnd: null,
+            skipped: false,
           }));
+
+    const orderError = phaseOrderError(phases);
+    if (orderError) {
+      return reply.code(400).send({ message: orderError });
+    }
 
     const row = await prisma.story.create({
       data: {
@@ -95,14 +118,50 @@ export const storyRoutes: FastifyPluginAsync = async (app) => {
     if (!parsed.success) {
       return reply.code(400).send({ message: firstIssue(parsed.error) });
     }
-    const existing = await prisma.story.findUnique({ where: { id: request.params.id } });
+    const existing = await prisma.story.findUnique({
+      where: { id: request.params.id },
+      include: { phases: { orderBy: { order: "asc" } } },
+    });
     if (!existing) {
       return reply.code(404).send({ message: "Story не найдена" });
     }
     const data = parsed.data;
 
     if (data.phases) {
+      const currentById = new Map(existing.phases.map((phase) => [phase.id, phase]));
+      const incomingById = new Map(
+        data.phases.filter((phase) => phase.id).map((phase) => [phase.id!, phase]),
+      );
+      // Существующие фазы сохраняют свой порядок; новые добавляются в конец проверки.
+      const finalPhases = existing.phases.map((current) => {
+        const incoming = incomingById.get(current.id);
+        const skipped = incoming?.skipped ?? current.skipped;
+        const rawActualEnd =
+          incoming?.actualEnd !== undefined
+            ? incoming.actualEnd || null
+            : current.actualEnd;
+        return {
+          title: incoming?.title ?? current.title,
+          actualEnd: skipped ? null : rawActualEnd,
+          skipped,
+        };
+      });
+      data.phases.forEach((phase, index) => {
+        if (currentById.has(phase.id ?? "")) return;
+        const skipped = phase.skipped ?? false;
+        finalPhases.push({
+          title: phase.title ?? `Фаза ${index + 1}`,
+          actualEnd: skipped ? null : phase.actualEnd || null,
+          skipped,
+        });
+      });
+      const orderError = phaseOrderError(finalPhases);
+      if (orderError) {
+        return reply.code(400).send({ message: orderError });
+      }
+
       for (const [index, phase] of data.phases.entries()) {
+        const skippedTrue = phase.skipped === true;
         const phaseData = {
           ...(phase.title !== undefined ? { title: phase.title } : {}),
           ...(phase.ownerId !== undefined ? { ownerId: phase.ownerId || null } : {}),
@@ -113,9 +172,16 @@ export const storyRoutes: FastifyPluginAsync = async (app) => {
             ? { plannedEnd: phase.plannedEnd || null }
             : {}),
           ...(phase.actualStart !== undefined
-            ? { actualStart: phase.actualStart || null }
-            : {}),
-          ...(phase.actualEnd !== undefined ? { actualEnd: phase.actualEnd || null } : {}),
+            ? { actualStart: skippedTrue ? null : phase.actualStart || null }
+            : skippedTrue
+              ? { actualStart: null }
+              : {}),
+          ...(phase.actualEnd !== undefined
+            ? { actualEnd: skippedTrue ? null : phase.actualEnd || null }
+            : skippedTrue
+              ? { actualEnd: null }
+              : {}),
+          ...(phase.skipped !== undefined ? { skipped: phase.skipped } : {}),
         };
 
         if (phase.id) {
@@ -170,13 +236,16 @@ export const storyRoutes: FastifyPluginAsync = async (app) => {
     }
 
     const phases = [...story.phases].sort((a, b) => a.order - b.order);
-    const currentIndex = phases.findIndex((phase) => phase.actualEnd === null);
+    const currentIndex = phases.findIndex((phase) => !isStoryPhasePassed(phase));
     if (currentIndex === -1) {
       return reply.code(400).send({ message: "Все фазы уже пройдены" });
     }
 
     const current = phases[currentIndex]!;
-    const next = phases[currentIndex + 1];
+    // Следующая реальная фаза: пропущенные и уже закрытые перешагиваем.
+    const next = phases
+      .slice(currentIndex + 1)
+      .find((phase) => !phase.skipped && phase.actualEnd === null);
     const today = localDateKey(new Date());
 
     await prisma.$transaction([

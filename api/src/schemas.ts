@@ -150,6 +150,7 @@ const storyPhaseInputSchema = z.object({
   plannedEnd: dateString.nullable().optional(),
   actualStart: dateString.nullable().optional(),
   actualEnd: dateString.nullable().optional(),
+  skipped: z.boolean().optional(),
 });
 
 export const storyCreateSchema = z.object({

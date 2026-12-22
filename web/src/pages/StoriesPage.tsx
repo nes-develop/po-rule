@@ -9,6 +9,7 @@ import {
   isStoryAwaitingRelease,
   isStoryDone,
   isStoryPhaseOverdue,
+  isStoryPhasePassed,
   type Goal,
   type Release,
   type Sprint,
@@ -36,11 +37,20 @@ function phaseActualRange(phase: StoryPhase): string {
 interface StoriesPageProps {
   /** Перейти на вкладку «Релизы» и показать нужный релиз. */
   onOpenRelease?: (releaseId: string) => void;
+  /** Story, на которую нужно перейти из релиза. */
+  focusStoryId?: string | null;
+  /** Сообщить наверх, что фокус обработан. */
+  onFocusHandled?: () => void;
 }
 
 /** Страница Story: список, фазы с владельцами и датами, «продвинуть фазу». */
-export default function StoriesPage({ onOpenRelease }: StoriesPageProps) {
+export default function StoriesPage({
+  onOpenRelease,
+  focusStoryId,
+  onFocusHandled,
+}: StoriesPageProps) {
   const [stories, setStories] = useState<Story[]>([]);
+  const [highlightStoryId, setHighlightStoryId] = useState<string | null>(null);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [releases, setReleases] = useState<Release[]>([]);
   const [sprints, setSprints] = useState<Sprint[]>([]);
@@ -85,6 +95,29 @@ export default function StoriesPage({ onOpenRelease }: StoriesPageProps) {
     setLoading(true);
     void load().finally(() => setLoading(false));
   }, [load]);
+
+  // Переход на конкретную Story из релиза: выбираем нужный сегмент, скроллим и подсвечиваем.
+  useEffect(() => {
+    if (!focusStoryId || loading) return;
+    const target = stories.find((story) => story.id === focusStoryId);
+    if (!target) {
+      onFocusHandled?.();
+      return;
+    }
+    setView(isStoryDone(target) ? "done" : "active");
+    setHighlightStoryId(focusStoryId);
+    const scrollTimer = window.setTimeout(() => {
+      document
+        .getElementById(`story-${focusStoryId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+    const highlightTimer = window.setTimeout(() => setHighlightStoryId(null), 3200);
+    onFocusHandled?.();
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(highlightTimer);
+    };
+  }, [focusStoryId, loading, stories, onFocusHandled]);
 
   function openCreate() {
     setEditingStory(null);
@@ -217,7 +250,13 @@ export default function StoriesPage({ onOpenRelease }: StoriesPageProps) {
         const progress = calcStoryProgress(story);
 
         return (
-          <section key={story.id} className="card story-card">
+          <section
+            key={story.id}
+            id={`story-${story.id}`}
+            className={`card story-card${
+              highlightStoryId === story.id ? " card-focus" : ""
+            }`}
+          >
             <div className="sprint-head">
               <div>
                 <div className="release-title">
@@ -295,9 +334,10 @@ export default function StoriesPage({ onOpenRelease }: StoriesPageProps) {
             <div className="story-phases">
               {story.phases.map((phase) => {
                 const phaseDone = phase.actualEnd !== null;
+                const phasePassed = isStoryPhasePassed(phase);
                 const isCurrent = current?.id === phase.id;
                 const overdue = isStoryPhaseOverdue(phase);
-                const stateClass = phaseDone
+                const stateClass = phasePassed
                   ? " story-phase-done"
                   : isCurrent
                     ? " story-phase-current"
@@ -308,17 +348,26 @@ export default function StoriesPage({ onOpenRelease }: StoriesPageProps) {
                     <div className="story-phase-head">
                       <span className="story-phase-title">
                         {phase.order + 1}. {phase.title}
+                        {phase.skipped && " · пропущена"}
                       </span>
                       <span
                         className={`badge ${
-                          phaseDone
-                            ? "badge-ok"
-                            : isCurrent
-                              ? "badge-info"
-                              : "badge-muted"
+                          phase.skipped
+                            ? "badge-muted"
+                            : phaseDone
+                              ? "badge-ok"
+                              : isCurrent
+                                ? "badge-info"
+                                : "badge-muted"
                         }`}
                       >
-                        {phaseDone ? "Пройдена" : isCurrent ? "Текущая" : "Ожидает"}
+                        {phase.skipped
+                          ? "Пропущена"
+                          : phaseDone
+                            ? "Пройдена"
+                            : isCurrent
+                              ? "Текущая"
+                              : "Ожидает"}
                       </span>
                     </div>
                     <div className="story-phase-meta">

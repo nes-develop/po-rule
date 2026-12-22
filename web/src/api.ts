@@ -112,6 +112,7 @@ export interface StoryPhaseInput {
   plannedEnd?: string | null;
   actualStart?: string | null;
   actualEnd?: string | null;
+  skipped?: boolean;
 }
 
 export interface StoryInput {

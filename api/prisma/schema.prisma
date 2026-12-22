@@ -184,6 +184,8 @@ model StoryPhase {
   plannedEnd   String?
   actualStart  String?
   actualEnd    String?
+  /// Фаза не нужна в этой Story (например, аналитика для тех. задачи).
+  skipped      Boolean @default(false)
 }
 
 /// Веха релиза: обязательный шаг с плановой датой (НТ, ПСИ, ИФТ).

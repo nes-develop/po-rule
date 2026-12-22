@@ -28,12 +28,15 @@ interface ReleasesPageProps {
   focusReleaseId?: string | null;
   /** Сообщить наверх, что фокус обработан. */
   onFocusHandled?: () => void;
+  /** Перейти на вкладку «Story» и показать нужную Story. */
+  onOpenStory?: (storyId: string) => void;
 }
 
 /** Страница релизов: статус, чек-лист, блокеры, задачи, Story, риск. */
 export default function ReleasesPage({
   focusReleaseId,
   onFocusHandled,
+  onOpenStory,
 }: ReleasesPageProps) {
   const [releases, setReleases] = useState<Release[]>([]);
   const [highlightId, setHighlightId] = useState<string | null>(null);
@@ -341,12 +344,19 @@ export default function ReleasesPage({
                 <ul className="check-list">
                   {release.stories.map((story) => (
                     <li key={story.id} className="release-story">
-                      <span>
-                        {story.title}
-                        {story.sprint && (
-                          <span className="muted"> · {story.sprint.name}</span>
-                        )}
-                      </span>
+                      <button
+                        type="button"
+                        className="release-story-link"
+                        title="Открыть Story"
+                        onClick={() => onOpenStory?.(story.id)}
+                      >
+                        {story.title} →
+                      </button>
+                      {story.sprint && (
+                        <span className="muted release-story-sprint">
+                          {story.sprint.name}
+                        </span>
+                      )}
                       <span className="release-story-badges">
                         <span className="badge badge-muted">
                           {story.phasesDone}/{story.phasesTotal} фаз
