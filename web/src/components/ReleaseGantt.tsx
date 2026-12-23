@@ -1,4 +1,9 @@
-import { useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   RELEASE_RISK_DAYS,
   RELEASE_STATUS_LABELS,
@@ -11,7 +16,9 @@ import {
   type ReleaseMilestone,
   type Story,
   type StoryPhase,
+  type TeamMember,
 } from "@shared";
+import { api } from "../api";
 import Modal from "./Modal";
 import { formatDate, todayStr } from "../utils/date";
 
@@ -51,6 +58,10 @@ function dayNumber(dateKey: string): number {
 function keyFromDay(day: number): string {
   const date = new Date(day * 86_400_000);
   return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+}
+
+function shiftDateKey(dateKey: string, deltaDays: number): string {
+  return keyFromDay(dayNumber(dateKey) + deltaDays);
 }
 
 function diffDays(a: string, b: string): number {
@@ -310,21 +321,217 @@ function buildReport(
   return lines.join("\n");
 }
 
+// ---------------------------------------------------------------------------
+// Строки Ганта: по Story и по людям
+// ---------------------------------------------------------------------------
+
+interface BarSource {
+  story: Story;
+  phase: StoryPhase;
+  bar: BarDates;
+}
+
+interface ChartBar {
+  key: string;
+  storyId: string;
+  storyTitle: string;
+  phase: StoryPhase;
+  bar: BarDates;
+  colorIndex: number;
+  plannedStart: string | null;
+  plannedEnd: string | null;
+  draggable: boolean;
+  lane: number;
+  overlap: boolean;
+  isCurrent: boolean;
+}
+
+interface IdleSegment {
+  start: string;
+  end: string;
+  days: number;
+}
+
+interface ChartRow {
+  key: string;
+  title: string;
+  sub: string;
+  storyId?: string;
+  sideClass?: string;
+  bars: ChartBar[];
+  height: number;
+  idleSegments: IdleSegment[];
+}
+
+/** Раскладывает пересекающиеся полосы по дорожкам внутри строки. */
+function assignLanes(items: BarSource[]): { item: BarSource; lane: number }[] {
+  const sorted = [...items].sort((a, b) => {
+    const diff = dayNumber(a.bar.start) - dayNumber(b.bar.start);
+    if (diff !== 0) return diff;
+    return dayNumber(a.bar.end) - dayNumber(b.bar.end);
+  });
+  const laneEnds: number[] = [];
+  return sorted.map((item) => {
+    const start = dayNumber(item.bar.start);
+    const end = dayNumber(item.bar.end);
+    let lane = laneEnds.findIndex((laneEnd) => start > laneEnd);
+    if (lane === -1) {
+      lane = laneEnds.length;
+      laneEnds.push(end);
+    } else {
+      laneEnds[lane] = end;
+    }
+    return { item, lane };
+  });
+}
+
+function buildBars(items: BarSource[], detectOverlap: boolean): ChartBar[] {
+  const currentByStory = new Map<string, string | null>();
+  for (const item of items) {
+    if (!currentByStory.has(item.story.id)) {
+      currentByStory.set(
+        item.story.id,
+        getCurrentStoryPhase(item.story)?.id ?? null,
+      );
+    }
+  }
+  return assignLanes(items).map(({ item, lane }) => {
+    const overlap =
+      detectOverlap &&
+      items.some(
+        (other) =>
+          other.phase.id !== item.phase.id &&
+          dayNumber(other.bar.start) <= dayNumber(item.bar.end) &&
+          dayNumber(item.bar.start) <= dayNumber(other.bar.end),
+      );
+    return {
+      key: item.phase.id,
+      storyId: item.story.id,
+      storyTitle: item.story.title,
+      phase: item.phase,
+      bar: item.bar,
+      colorIndex:
+        ((item.story.phases.findIndex((phase) => phase.id === item.phase.id) % 6) + 6) %
+        6,
+      plannedStart: item.phase.plannedStart,
+      plannedEnd: item.phase.plannedEnd,
+      draggable: Boolean(item.phase.plannedStart && item.phase.plannedEnd),
+      lane,
+      overlap,
+      isCurrent: currentByStory.get(item.story.id) === item.phase.id,
+    };
+  });
+}
+
+function rowHeightFor(bars: ChartBar[]): number {
+  const lanes = bars.reduce((max, bar) => Math.max(max, bar.lane + 1), 0);
+  return Math.max(46, 8 + lanes * 24 + 8);
+}
+
+/** Простой: дни горизонта без фаз; показываем только отрезки от 3 дней. */
+function computeIdle(
+  bars: ChartBar[],
+  horizonStart: number,
+  horizonEnd: number,
+): { segments: IdleSegment[]; idleDays: number } {
+  if (horizonStart > horizonEnd) return { segments: [], idleDays: 0 };
+  const covered = new Set<number>();
+  for (const bar of bars) {
+    const start = Math.max(horizonStart, dayNumber(bar.bar.start));
+    const end = Math.min(horizonEnd, dayNumber(bar.bar.end));
+    for (let day = start; day <= end; day += 1) covered.add(day);
+  }
+  const segments: IdleSegment[] = [];
+  let idleDays = 0;
+  let gapStart: number | null = null;
+  for (let day = horizonStart; day <= horizonEnd + 1; day += 1) {
+    const idle = day <= horizonEnd && !covered.has(day);
+    if (idle) {
+      if (gapStart === null) gapStart = day;
+      idleDays += 1;
+    } else if (gapStart !== null) {
+      const days = day - gapStart;
+      if (days >= 3) {
+        segments.push({
+          start: keyFromDay(gapStart),
+          end: keyFromDay(day - 1),
+          days,
+        });
+      }
+      gapStart = null;
+    }
+  }
+  return { segments, idleDays };
+}
+
+/** Дни горизонта, когда у человека 2+ фазы одновременно = перегруз. */
+function computeOverloadDays(
+  bars: ChartBar[],
+  horizonStart: number,
+  horizonEnd: number,
+): number {
+  if (horizonStart > horizonEnd) return 0;
+  let count = 0;
+  for (let day = horizonStart; day <= horizonEnd; day += 1) {
+    const busy = bars.filter((bar) => {
+      const start = dayNumber(bar.bar.start);
+      const end = dayNumber(bar.bar.end);
+      return day >= start && day <= end;
+    }).length;
+    if (busy >= 2) count += 1;
+  }
+  return count;
+}
+
+interface DragInfo {
+  phaseId: string;
+  storyId: string;
+  storyTitle: string;
+  phaseTitle: string;
+  originalStart: string;
+  originalEnd: string;
+  startX: number;
+  minDelta: number;
+  maxDelta: number;
+}
+
+interface CascadeOffer {
+  storyId: string;
+  storyTitle: string;
+  fromPhaseTitle: string;
+  deltaDays: number;
+  items: { id: string; title: string; plannedStart: string; plannedEnd: string }[];
+}
+
 interface ReleaseGanttProps {
   release: Release;
   /** Полные Story релиза (с фазами и владельцами). */
   stories: Story[];
+  /** Справочник команды — строки в режиме «По людям». */
+  team: TeamMember[];
   onOpenStory?: (storyId: string) => void;
+  /** Перезагрузить Story после сдвига дат. */
+  onStoriesChanged?: () => void | Promise<void>;
 }
 
-/** Гант по Story на карточке релиза + секция «Требует внимания» и отчёт. */
+/** Гант релиза: по Story / по людям, «Требует внимания», отчёт. */
 export default function ReleaseGantt({
   release,
   stories,
+  team,
   onOpenStory,
+  onStoriesChanged,
 }: ReleaseGanttProps) {
+  const [viewMode, setViewMode] = useState<"story" | "people">("story");
   const [report, setReport] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [dragInfo, setDragInfo] = useState<DragInfo | null>(null);
+  const [dragDelta, setDragDelta] = useState(0);
+  const [cascadeOffer, setCascadeOffer] = useState<CascadeOffer | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const dragInfoRef = useRef<DragInfo | null>(null);
+  const dragDeltaRef = useRef(0);
+  const suppressClickRef = useRef(false);
   const today = todayStr();
 
   const attention = buildAttention(release, stories, today);
@@ -355,7 +562,15 @@ export default function ReleaseGantt({
     totalDays <= 45 ? 26 : totalDays <= 120 ? 18 : totalDays <= 240 ? 12 : 8;
   const chartWidth = totalDays * dayWidth;
 
-  const labelStep = totalDays <= 45 ? 1 : totalDays <= 120 ? 7 : totalDays <= 240 ? 14 : 30;
+  const labelStep =
+    totalDays <= 45 ? 1 : totalDays <= 120 ? 7 : totalDays <= 240 ? 14 : 30;
+
+  // Горизонт для перегруза/простоя в режиме «По людям»: от сегодня до релиза.
+  const horizonStart = Math.max(dayNumber(today), startDay);
+  const horizonEnd = Math.min(
+    Math.max(dayNumber(release.plannedDate), dayNumber(today) + 6),
+    endDay,
+  );
 
   // Группы месяцев в шапке.
   const monthGroups: { label: string; start: number; days: number }[] = [];
@@ -377,6 +592,227 @@ export default function ReleaseGantt({
       milestone.plannedDate !== null,
   );
 
+  // Собираем строки диаграммы в зависимости от режима.
+  let chartRows: ChartRow[] = [];
+  if (viewMode === "story") {
+    chartRows = stories.map((story) => {
+      const items: BarSource[] = [];
+      for (const phase of story.phases) {
+        if (phase.skipped) continue;
+        const bar = phaseBarDates(phase);
+        if (bar) items.push({ story, phase, bar });
+      }
+      const bars = buildBars(items, false);
+      const current = getCurrentStoryPhase(story);
+      const done = areAllStoryPhasesDone(story);
+      return {
+        key: story.id,
+        title: story.title,
+        sub: done
+          ? "завершена"
+          : current
+            ? `${current.title}${current.owner ? ` · ${current.owner.name}` : ""}`
+            : "нет фаз",
+        storyId: story.id,
+        bars,
+        height: rowHeightFor(bars),
+        idleSegments: [],
+      };
+    });
+  } else {
+    const peopleRows: ChartRow[] = team.map((member) => {
+      const items: BarSource[] = [];
+      for (const story of stories) {
+        for (const phase of story.phases) {
+          if (phase.skipped || phase.ownerId !== member.id) continue;
+          const bar = phaseBarDates(phase);
+          if (bar) items.push({ story, phase, bar });
+        }
+      }
+      const bars = buildBars(items, true);
+      const { segments, idleDays } = computeIdle(bars, horizonStart, horizonEnd);
+      const overloadDays = computeOverloadDays(bars, horizonStart, horizonEnd);
+      const statusParts: string[] = [];
+      if (overloadDays > 0) statusParts.push(`перегруз ${overloadDays} дн.`);
+      if (bars.length === 0) statusParts.push("простой");
+      else if (idleDays >= 3) statusParts.push(`простой ${idleDays} дн.`);
+      if (statusParts.length === 0) statusParts.push(`фаз: ${bars.length}`);
+      const rolePrefix = member.role ? `${member.role} · ` : "";
+      const sideClass =
+        overloadDays > 0
+          ? "gantt-person-overloaded"
+          : bars.length === 0 || idleDays >= 3
+            ? "gantt-person-idle"
+            : "";
+      return {
+        key: member.id,
+        title: member.name,
+        sub: `${rolePrefix}${statusParts.join(" · ")}`,
+        sideClass,
+        bars,
+        height: rowHeightFor(bars),
+        idleSegments: segments,
+      };
+    });
+
+    // Фазы без владельца — отдельная строка, чтобы ничего не потерялось.
+    const unownedItems: BarSource[] = [];
+    for (const story of stories) {
+      for (const phase of story.phases) {
+        if (phase.skipped || phase.ownerId) continue;
+        const bar = phaseBarDates(phase);
+        if (bar) unownedItems.push({ story, phase, bar });
+      }
+    }
+    if (unownedItems.length > 0) {
+      const bars = buildBars(unownedItems, true);
+      peopleRows.push({
+        key: "unowned",
+        title: "Без владельца",
+        sub: `фаз: ${bars.length} · назначьте владельца`,
+        sideClass: "gantt-side-warning",
+        bars,
+        height: rowHeightFor(bars),
+        idleSegments: [],
+      });
+    }
+    chartRows = peopleRows;
+  }
+
+  function startDrag(
+    event: ReactPointerEvent<HTMLButtonElement>,
+    bar: ChartBar,
+  ) {
+    if (event.button !== 0 || !bar.draggable || !bar.plannedStart || !bar.plannedEnd) {
+      return;
+    }
+    const info: DragInfo = {
+      phaseId: bar.phase.id,
+      storyId: bar.storyId,
+      storyTitle: bar.storyTitle,
+      phaseTitle: bar.phase.title,
+      originalStart: bar.plannedStart,
+      originalEnd: bar.plannedEnd,
+      startX: event.clientX,
+      minDelta: startDay - dayNumber(bar.plannedStart),
+      maxDelta: endDay - dayNumber(bar.plannedEnd),
+    };
+    dragInfoRef.current = info;
+    dragDeltaRef.current = 0;
+    setDragInfo(info);
+    setDragDelta(0);
+    setActionError(null);
+  }
+
+  async function saveShift(info: DragInfo, delta: number) {
+    setActionError(null);
+    try {
+      const newStart = shiftDateKey(info.originalStart, delta);
+      const newEnd = shiftDateKey(info.originalEnd, delta);
+      await api.updateStory(info.storyId, {
+        phases: [
+          { id: info.phaseId, plannedStart: newStart, plannedEnd: newEnd },
+        ],
+      });
+      await onStoriesChanged?.();
+
+      const story = stories.find((item) => item.id === info.storyId);
+      if (!story) {
+        setCascadeOffer(null);
+        return;
+      }
+      const ordered = [...story.phases].sort((a, b) => a.order - b.order);
+      const index = ordered.findIndex((phase) => phase.id === info.phaseId);
+      const later = ordered
+        .slice(index + 1)
+        .filter(
+          (phase) =>
+            !phase.skipped &&
+            phase.actualEnd === null &&
+            phase.plannedStart &&
+            phase.plannedEnd,
+        );
+      if (later.length > 0) {
+        setCascadeOffer({
+          storyId: story.id,
+          storyTitle: story.title,
+          fromPhaseTitle: info.phaseTitle,
+          deltaDays: delta,
+          items: later.map((phase) => ({
+            id: phase.id,
+            title: phase.title,
+            plannedStart: phase.plannedStart!,
+            plannedEnd: phase.plannedEnd!,
+          })),
+        });
+      } else {
+        setCascadeOffer(null);
+      }
+    } catch (err) {
+      setCascadeOffer(null);
+      setActionError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function applyCascade() {
+    if (!cascadeOffer) return;
+    setActionError(null);
+    try {
+      await api.updateStory(cascadeOffer.storyId, {
+        phases: cascadeOffer.items.map((item) => ({
+          id: item.id,
+          plannedStart: shiftDateKey(item.plannedStart, cascadeOffer.deltaDays),
+          plannedEnd: shiftDateKey(item.plannedEnd, cascadeOffer.deltaDays),
+        })),
+      });
+      await onStoriesChanged?.();
+      setCascadeOffer(null);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  // Перетаскивание полосы: двигаем плановые даты с шагом в один день.
+  useEffect(() => {
+    if (!dragInfo) return;
+
+    function handleMove(event: PointerEvent) {
+      const info = dragInfoRef.current;
+      if (!info) return;
+      const rawDelta = Math.round((event.clientX - info.startX) / dayWidth);
+      const delta = Math.max(info.minDelta, Math.min(info.maxDelta, rawDelta));
+      dragDeltaRef.current = delta;
+      setDragDelta(delta);
+    }
+
+    function finish(cancelled: boolean) {
+      const info = dragInfoRef.current;
+      const delta = dragDeltaRef.current;
+      dragInfoRef.current = null;
+      dragDeltaRef.current = 0;
+      setDragInfo(null);
+      setDragDelta(0);
+      if (!info || cancelled || delta === 0) return;
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 50);
+      void saveShift(info, delta);
+    }
+
+    const handleUp = () => finish(false);
+    const handleCancel = () => finish(true);
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleCancel);
+    return () => {
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleCancel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dragInfo, dayWidth]);
+
   function generateReport() {
     setReport(buildReport(release, stories, attention, today));
     setCopied(false);
@@ -393,50 +829,105 @@ export default function ReleaseGantt({
     }
   }
 
+  const personCount = team.length;
+
   return (
     <div className="gantt-section">
       <div className="gantt-section-head">
-        <h3 className="release-section-title">Гант по Story</h3>
-        <button
-          type="button"
-          className="btn btn-secondary btn-small"
-          onClick={generateReport}
-        >
-          Сгенерировать отчёт
-        </button>
+        <h3 className="release-section-title">
+          {viewMode === "story"
+            ? `Гант по Story (${stories.length})`
+            : `Гант по людям (${personCount})`}
+        </h3>
+        <div className="gantt-head-actions">
+          {stories.length > 0 && (
+            <div className="segmented">
+              <button
+                type="button"
+                className={
+                  viewMode === "story" ? "seg-btn seg-btn-active" : "seg-btn"
+                }
+                onClick={() => {
+                  setViewMode("story");
+                  setCascadeOffer(null);
+                }}
+              >
+                По Story
+              </button>
+              <button
+                type="button"
+                className={
+                  viewMode === "people" ? "seg-btn seg-btn-active" : "seg-btn"
+                }
+                onClick={() => {
+                  setViewMode("people");
+                  setCascadeOffer(null);
+                }}
+              >
+                По людям
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            className="btn btn-secondary btn-small"
+            onClick={generateReport}
+          >
+            Сгенерировать отчёт
+          </button>
+        </div>
       </div>
+
+      {dragInfo && (
+        <p className="gantt-drag-info">
+          Сдвиг «{dragInfo.phaseTitle}»:{" "}
+          {formatDate(shiftDateKey(dragInfo.originalStart, dragDelta))} –{" "}
+          {formatDate(shiftDateKey(dragInfo.originalEnd, dragDelta))} (
+          {dragDelta > 0 ? `+${dragDelta}` : dragDelta} дн.)
+        </p>
+      )}
+
+      {actionError && <p className="status status-error">{actionError}</p>}
 
       {stories.length === 0 ? (
         <p className="muted">Гант не построен: к релизу не привязано ни одной Story.</p>
       ) : (
         <>
-          <div className="gantt">
+          {viewMode === "people" && personCount === 0 && (
+            <p className="muted">
+              Справочник команды пуст — добавь людей в «Настройки» → «Команда».
+            </p>
+          )}
+          <div className={`gantt${dragInfo ? " gantt-dragging" : ""}`}>
             <div className="gantt-side">
-              <div className="gantt-side-head">Story</div>
-              {stories.map((story) => {
-                const current = getCurrentStoryPhase(story);
-                const done = areAllStoryPhasesDone(story);
-                return (
-                  <div key={story.id} className="gantt-side-row">
+              <div className="gantt-side-head">
+                {viewMode === "story" ? "Story" : "Человек"}
+              </div>
+              {chartRows.map((row) => (
+                <div
+                  key={row.key}
+                  className={`gantt-side-row${row.sideClass ? ` ${row.sideClass}` : ""}`}
+                  style={{ height: row.height }}
+                >
+                  {row.storyId ? (
                     <button
                       type="button"
                       className="gantt-side-link"
-                      title={story.title}
-                      onClick={() => onOpenStory?.(story.id)}
+                      title={row.title}
+                      onClick={() => onOpenStory?.(row.storyId!)}
                     >
-                      {done ? "✓ " : ""}
-                      {story.title}
+                      {row.title}
                     </button>
-                    <span className="gantt-side-sub">
-                      {done
-                        ? "завершена"
-                        : current
-                          ? `${current.title}${current.owner ? ` · ${current.owner.name}` : ""}`
-                          : "нет фаз"}
+                  ) : (
+                    <span className="gantt-side-name" title={row.title}>
+                      {row.title}
                     </span>
-                  </div>
-                );
-              })}
+                  )}
+                  <span className="gantt-side-sub" title={row.sub}>
+                    {row.sub}
+                  </span>
+                </div>
+              ))}
             </div>
 
             <div className="gantt-scroll">
@@ -465,7 +956,10 @@ export default function ReleaseGantt({
                         <span
                           key={key}
                           className="gantt-day-label"
-                          style={{ left: index * dayWidth, width: dayWidth * labelStep }}
+                          style={{
+                            left: index * dayWidth,
+                            width: dayWidth * labelStep,
+                          }}
                         >
                           {labelStep === 1 ? Number(day) : `${day}.${month}`}
                         </span>
@@ -482,78 +976,126 @@ export default function ReleaseGantt({
                     backgroundPosition: `${dayWidth / 2}px 0`,
                   }}
                 >
-                  {stories.map((story) => {
-                    const current = getCurrentStoryPhase(story);
-                    const visiblePhases = story.phases.filter((phase) => !phase.skipped);
-                    const bars = visiblePhases
-                      .map((phase) => ({ phase, bar: phaseBarDates(phase) }))
-                      .filter(
-                        (item): item is { phase: StoryPhase; bar: BarDates } =>
-                          item.bar !== null,
-                      );
-                    return (
-                      <div key={story.id} className="gantt-row">
-                        {bars.length === 0 && (
-                          <span className="muted gantt-no-dates">даты фаз не заданы</span>
+                  {chartRows.map((row) => (
+                    <div
+                      key={row.key}
+                      className="gantt-row"
+                      style={{ height: row.height }}
+                    >
+                      {row.bars.length === 0 &&
+                        row.idleSegments.length === 0 && (
+                          <span className="muted gantt-no-dates">
+                            {viewMode === "people"
+                              ? "нет фаз"
+                              : "даты фаз не заданы"}
+                          </span>
                         )}
-                        {bars.map(({ phase, bar }) => {
-                          const overdue = isStoryPhaseOverdue(phase);
-                          const cross = crossingMilestone(
-                            phase,
-                            bar,
-                            release.milestones,
-                          );
-                          const done = phase.actualEnd !== null;
-                          const isCurrent = current?.id === phase.id;
-                          const flag = overdue || cross !== null;
-                          const left = xForDate(bar.start);
-                          const width = Math.max(
-                            dayWidth,
-                            (dayNumber(bar.end) - dayNumber(bar.start) + 1) * dayWidth - 2,
-                          );
-                          const colorIndex = (story.phases.findIndex((item) => item.id === phase.id) % 6 + 6) % 6;
-                          const owner = phase.owner ? phase.owner.name : "не назначен";
-                          const title = [
-                            `${story.title} · ${phase.title}`,
-                            `Владелец: ${owner}`,
-                            `План: ${formatRangeForReport(phase.plannedStart, phase.plannedEnd)}`,
-                            `Факт: ${formatRangeForReport(phase.actualStart, phase.actualEnd)}`,
-                            `Отклонение: ${deviationText(phase, today)}`,
-                            overdue
-                              ? `⚠ Просрочена (план до ${formatRangeForReport(phase.plannedEnd!)})`
-                              : "",
-                            cross
-                              ? `⚠ Пересекает веху «${cross.title}» (${formatRangeForReport(cross.plannedDate!)})`
-                              : "",
-                          ]
-                            .filter(Boolean)
-                            .join("\n");
 
-                          return (
-                            <button
-                              key={phase.id}
-                              type="button"
-                              className={[
-                                "gantt-bar",
-                                `gantt-phase-${colorIndex}`,
-                                done ? "gantt-bar-done" : "",
-                                isCurrent ? "gantt-bar-current" : "",
-                                flag ? "gantt-bar-overdue" : "",
-                              ]
-                                .filter(Boolean)
-                                .join(" ")}
-                              style={{ left, width }}
-                              title={title}
-                              onClick={() => onOpenStory?.(story.id)}
-                            >
-                              <span className="gantt-bar-label">{phase.title}</span>
-                              {flag && <span className="gantt-bar-flag">⚠</span>}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    );
-                  })}
+                      {row.idleSegments.map((segment) => (
+                        <div
+                          key={`${segment.start}-${segment.end}`}
+                          className="gantt-idle"
+                          style={{
+                            left: xForDate(segment.start),
+                            width:
+                              (dayNumber(segment.end) -
+                                dayNumber(segment.start) +
+                                1) *
+                                dayWidth -
+                              2,
+                            top: 6,
+                            height: row.height - 12,
+                          }}
+                          title={`Простой: ${formatRangeForReport(segment.start, segment.end)} (${segment.days} дн.)`}
+                        />
+                      ))}
+
+                      {row.bars.map((bar) => {
+                        const overdue = isStoryPhaseOverdue(bar.phase);
+                        const cross = crossingMilestone(
+                          bar.phase,
+                          bar.bar,
+                          release.milestones,
+                        );
+                        const done = bar.phase.actualEnd !== null;
+                        const flag = overdue || cross !== null || bar.overlap;
+                        const left = xForDate(bar.bar.start);
+                        const width = Math.max(
+                          dayWidth,
+                          (dayNumber(bar.bar.end) - dayNumber(bar.bar.start) + 1) *
+                            dayWidth -
+                            2,
+                        );
+                        const isDragging = dragInfo?.phaseId === bar.phase.id;
+                        const owner = bar.phase.owner
+                          ? bar.phase.owner.name
+                          : "не назначен";
+                        const title = [
+                          `${bar.storyTitle} · ${bar.phase.title}`,
+                          `Владелец: ${owner}`,
+                          `План: ${formatRangeForReport(bar.phase.plannedStart, bar.phase.plannedEnd)}`,
+                          `Факт: ${formatRangeForReport(bar.phase.actualStart, bar.phase.actualEnd)}`,
+                          `Отклонение: ${deviationText(bar.phase, today)}`,
+                          overdue
+                            ? `⚠ Просрочена (план до ${formatRangeForReport(bar.phase.plannedEnd!)})`
+                            : "",
+                          cross
+                            ? `⚠ Пересекает веху «${cross.title}» (${formatRangeForReport(cross.plannedDate!)})`
+                            : "",
+                          bar.overlap
+                            ? "⚠ Перегруз: пересекается с другой фазой этого человека"
+                            : "",
+                          bar.draggable
+                            ? "Перетащить влево/вправо, чтобы сдвинуть план"
+                            : "Нет плановых дат — перетаскивание недоступно",
+                        ]
+                          .filter(Boolean)
+                          .join("\n");
+
+                        return (
+                          <button
+                            key={bar.key}
+                            type="button"
+                            className={[
+                              "gantt-bar",
+                              `gantt-phase-${bar.colorIndex}`,
+                              done ? "gantt-bar-done" : "",
+                              bar.isCurrent ? "gantt-bar-current" : "",
+                              flag ? "gantt-bar-overdue" : "",
+                              bar.overlap ? "gantt-bar-overlap" : "",
+                              bar.draggable ? "gantt-bar-draggable" : "",
+                              isDragging ? "gantt-bar-dragging" : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" ")}
+                            style={{
+                              left,
+                              width,
+                              top: 8 + bar.lane * 24,
+                              ...(isDragging
+                                ? {
+                                    transform: `translateX(${dragDelta * dayWidth}px)`,
+                                  }
+                                : {}),
+                            }}
+                            title={title}
+                            onPointerDown={(event) => startDrag(event, bar)}
+                            onClick={() => {
+                              if (suppressClickRef.current) return;
+                              onOpenStory?.(bar.storyId);
+                            }}
+                          >
+                            <span className="gantt-bar-label">
+                              {viewMode === "story"
+                                ? bar.phase.title
+                                : `${bar.storyTitle} · ${bar.phase.title}`}
+                            </span>
+                            {flag && <span className="gantt-bar-flag">⚠</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
                 </div>
 
                 {/* Вертикальные линии вех и «сегодня». */}
@@ -591,6 +1133,37 @@ export default function ReleaseGantt({
             </div>
           </div>
 
+          {cascadeOffer && (
+            <div className="cascade-offer">
+              <span>
+                Фаза «{cascadeOffer.fromPhaseTitle}» в Story «
+                {cascadeOffer.storyTitle}» сдвинута на{" "}
+                {cascadeOffer.deltaDays > 0
+                  ? `+${cascadeOffer.deltaDays}`
+                  : cascadeOffer.deltaDays}{" "}
+                дн. Сдвинуть следующие фазы (
+                {cascadeOffer.items.map((item) => item.title).join(", ")}) тоже на{" "}
+                {Math.abs(cascadeOffer.deltaDays)} дн.?
+              </span>
+              <div className="cascade-actions">
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  onClick={() => void applyCascade()}
+                >
+                  Сдвинуть следующие
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-small"
+                  onClick={() => setCascadeOffer(null)}
+                >
+                  Не надо
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="gantt-legend">
             <span>
               <i className="gantt-legend-bar" /> фаза Story (цвет — фаза)
@@ -601,7 +1174,17 @@ export default function ReleaseGantt({
             <span>
               <i className="gantt-legend-today" /> сегодня
             </span>
-            <span>⚠ — просрочка или фаза пересекает веху</span>
+            <span>⚠ — просрочка, пересечение вехи или перегруз</span>
+            {viewMode === "people" && (
+              <>
+                <span>
+                  <i className="gantt-legend-overload" /> перегруз (фазы пересекаются)
+                </span>
+                <span>
+                  <i className="gantt-legend-idle" /> простой (≥ 3 дн. без фаз)
+                </span>
+              </>
+            )}
           </div>
         </>
       )}
@@ -615,8 +1198,13 @@ export default function ReleaseGantt({
         ) : (
           <ul className="attention-list">
             {attention.map((signal, index) => (
-              <li key={`${signal.kind}-${index}`} className={`attention-item attention-${signal.kind}`}>
-                <span className={`badge attention-badge attention-badge-${signal.kind}`}>
+              <li
+                key={`${signal.kind}-${index}`}
+                className={`attention-item attention-${signal.kind}`}
+              >
+                <span
+                  className={`badge attention-badge attention-badge-${signal.kind}`}
+                >
                   {ATTENTION_LABELS[signal.kind]}
                 </span>
                 <div>

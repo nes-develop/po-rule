@@ -8,6 +8,7 @@ import {
   type ReleaseStatus,
   type Story,
   type TaskWithRelations,
+  type TeamMember,
 } from "@shared";
 import { api } from "../api";
 import ReleaseForm from "../components/ReleaseForm";
@@ -45,6 +46,7 @@ export default function ReleasesPage({
   const focusTimers = useRef<{ scroll?: number; highlight?: number }>({});
   const [tasks, setTasks] = useState<TaskWithRelations[]>([]);
   const [stories, setStories] = useState<Story[]>([]);
+  const [team, setTeam] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -53,14 +55,16 @@ export default function ReleasesPage({
 
   const load = useCallback(async () => {
     try {
-      const [releaseList, taskList, storyList] = await Promise.all([
+      const [releaseList, taskList, storyList, teamList] = await Promise.all([
         api.listReleases(),
         api.listTasks(),
         api.listStories(),
+        api.listTeam(),
       ]);
       setReleases(releaseList);
       setTasks(taskList);
       setStories(storyList);
+      setTeam(teamList);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -347,51 +351,12 @@ export default function ReleasesPage({
               )}
             </div>
 
-            <div className="release-stories">
-              <h3 className="release-section-title">
-                Story релиза ({release.stories.length})
-              </h3>
-              {release.stories.length === 0 ? (
-                <p className="muted">
-                  Story не привязаны. Привязать можно в форме Story (поле «Релиз»).
-                </p>
-              ) : (
-                <ul className="check-list">
-                  {release.stories.map((story) => (
-                    <li key={story.id} className="release-story">
-                      <button
-                        type="button"
-                        className="release-story-link"
-                        title="Открыть Story"
-                        onClick={() => onOpenStory?.(story.id)}
-                      >
-                        {story.title} →
-                      </button>
-                      {story.sprint && (
-                        <span className="muted release-story-sprint">
-                          {story.sprint.name}
-                        </span>
-                      )}
-                      <span className="release-story-badges">
-                        <span className="badge badge-muted">
-                          {story.phasesDone}/{story.phasesTotal} фаз
-                        </span>
-                        {story.phasesCompleted ? (
-                          <span className="badge badge-ok">✓ Завершена</span>
-                        ) : (
-                          <span className="badge badge-info">В работе</span>
-                        )}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
             <ReleaseGantt
               release={release}
               stories={stories.filter((story) => story.releaseId === release.id)}
+              team={team}
               onOpenStory={onOpenStory}
+              onStoriesChanged={() => load()}
             />
 
             <div className="release-grid">
