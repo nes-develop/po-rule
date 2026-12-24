@@ -2474,3 +2474,49 @@ code {
   margin-top: 4px;
   font-size: 12px;
 }
+
+/* --- Конфликт срока после перетаскивания фазы --- */
+
+.deadline-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 92, 108, 0.45);
+  border-left: 3px solid var(--error);
+  border-radius: 8px;
+  background: rgba(255, 92, 108, 0.08);
+  font-size: 13px;
+}
+
+.deadline-offer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.deadline-offer-head strong {
+  color: var(--error);
+}
+
+.deadline-issues {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text);
+}
+
+.deadline-issues li {
+  margin: 2px 0;
+}
+
+.deadline-note {
+  margin: 0;
+  font-size: 12px;
+}
+
+.deadline-offer .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

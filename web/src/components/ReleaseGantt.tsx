@@ -157,6 +157,169 @@ function deadlineOverrun(
   return Math.max(0, diffDays(bar.end, release.plannedDate));
 }
 
+/** Нарушение срока: фаза заканчивается позже вехи или плановой даты релиза. */
+interface DeadlineIssue {
+  kind: "milestone" | "release";
+  /** Плановая дата, к которой фаза не успевает. */
+  date: string;
+  /** Человекочитаемое название срока: «веха «НТ»» / «плановая дата релиза». */
+  title: string;
+  /** На сколько дней фаза выходит за срок. */
+  overrun: number;
+  milestoneId?: string;
+  milestoneTitle?: string;
+}
+
+/** Все нарушенные сроки активного релиза для фазы (сначала самые ранние). */
+function collectDeadlineIssues(
+  phase: StoryPhase,
+  release: Release,
+  bar?: BarDates | null,
+): DeadlineIssue[] {
+  if (!isActiveRelease(release) || isStoryPhasePassed(phase)) return [];
+  const range = bar ?? phaseBarDates(phase);
+  if (!range) return [];
+  const issues: DeadlineIssue[] = [];
+  for (const milestone of release.milestones) {
+    if (milestone.done || !milestone.plannedDate) continue;
+    if (range.start <= milestone.plannedDate && range.end > milestone.plannedDate) {
+      issues.push({
+        kind: "milestone",
+        date: milestone.plannedDate,
+        title: `веха «${milestone.title}»`,
+        overrun: diffDays(range.end, milestone.plannedDate),
+        milestoneId: milestone.id,
+        milestoneTitle: milestone.title,
+      });
+    }
+  }
+  if (range.end > release.plannedDate) {
+    issues.push({
+      kind: "release",
+      date: release.plannedDate,
+      title: "плановая дата релиза",
+      overrun: diffDays(range.end, release.plannedDate),
+    });
+  }
+  return issues.sort((a, b) => {
+    const diff = dayNumber(a.date) - dayNumber(b.date);
+    if (diff !== 0) return diff;
+    return a.kind === "release" ? 1 : -1;
+  });
+}
+
+interface CompressPlan {
+  updates: { id: string; plannedStart: string; plannedEnd: string }[];
+  newBar: BarDates;
+  movedTitles: string[];
+}
+
+/**
+ * План «Сжать предыдущие фазы»: двигает незавершённые предыдущие фазы Story
+ * раньше (убирая простои и при необходимости укорачивая длительности до 1 дня),
+ * чтобы освободить место для текущей фазы к сроку targetEndDay.
+ */
+function buildCompressPlan(
+  story: Story,
+  phaseId: string,
+  currentBar: BarDates,
+  targetEndDay: number,
+  todayDay: number,
+): CompressPlan | null {
+  const ordered = [...story.phases].sort((a, b) => a.order - b.order);
+  const index = ordered.findIndex((phase) => phase.id === phaseId);
+  if (index <= 0) return null;
+  const current = ordered[index];
+  if (!current) return null;
+  const previous = ordered.slice(0, index).filter((phase) => !phase.skipped);
+  if (previous.length === 0) return null;
+
+  const duration = dayNumber(currentBar.end) - dayNumber(currentBar.start) + 1;
+  const desiredStartDay = targetEndDay - duration + 1;
+
+  // Завершённую предыдущую фазу сдвинуть нельзя — если она не даёт начать
+  // раньше, сжатие не поможет (кроме случая, когда обе фазы у одного владельца).
+  const lastPrev = previous[previous.length - 1];
+  if (
+    lastPrev &&
+    lastPrev.actualEnd !== null &&
+    lastPrev.plannedEnd &&
+    current.ownerId !== lastPrev.ownerId &&
+    dayNumber(lastPrev.plannedEnd) + 1 > desiredStartDay
+  ) {
+    return null;
+  }
+
+  const editable = previous.filter(
+    (phase) =>
+      phase.actualEnd === null && phase.plannedStart && phase.plannedEnd,
+  );
+  if (editable.length === 0) return null;
+
+  const endLimit = desiredStartDay - 1;
+  const durations = editable.map(
+    (phase) =>
+      dayNumber(phase.plannedEnd!) - dayNumber(phase.plannedStart!) + 1,
+  );
+  let total = durations.reduce((sum, value) => sum + value, 0);
+  const available = endLimit - todayDay + 1;
+  let finalDurations = [...durations];
+  let startDay: number;
+
+  if (available >= total) {
+    // Места хватает: сохраняем длительности, просто убираем простои.
+    startDay = endLimit - total + 1;
+  } else if (available >= editable.length) {
+    // Укорачиваем самые длинные фазы, но не меньше 1 дня, чтобы уложиться в окно.
+    let excess = total - available;
+    while (excess > 0) {
+      let longest = -1;
+      for (let i = 0; i < finalDurations.length; i += 1) {
+        const value = finalDurations[i]!;
+        if (value > 1 && (longest === -1 || value > finalDurations[longest]!)) {
+          longest = i;
+        }
+      }
+      if (longest === -1) break;
+      finalDurations[longest] = finalDurations[longest]! - 1;
+      excess -= 1;
+    }
+    total = finalDurations.reduce((sum, value) => sum + value, 0);
+    startDay = endLimit - total + 1;
+  } else {
+    // Даже по 1 дню не влезает в окно с сегодняшнего дня — сжимаем впритык к сроку.
+    finalDurations = editable.map(() => 1);
+    startDay = endLimit - editable.length + 1;
+  }
+
+  const updates: CompressPlan["updates"] = [];
+  const movedTitles: string[] = [];
+  let cursor = startDay;
+  editable.forEach((phase, i) => {
+    const days = finalDurations[i] ?? 1;
+    const plannedStart = keyFromDay(cursor);
+    const plannedEnd = keyFromDay(cursor + days - 1);
+    cursor += days;
+    if (plannedStart !== phase.plannedStart || plannedEnd !== phase.plannedEnd) {
+      updates.push({ id: phase.id, plannedStart, plannedEnd });
+      movedTitles.push(phase.title);
+    }
+  });
+  updates.push({
+    id: phaseId,
+    plannedStart: keyFromDay(desiredStartDay),
+    plannedEnd: keyFromDay(targetEndDay),
+  });
+  return {
+    updates,
+    newBar: {
+      start: keyFromDay(desiredStartDay),
+      end: keyFromDay(targetEndDay),
+    },
+    movedTitles,
+  };
+}
+
 function deviationText(phase: StoryPhase, today: string): string {
   if (phase.actualEnd && phase.plannedEnd) {
     const diff = diffDays(phase.actualEnd, phase.plannedEnd);
@@ -575,6 +738,19 @@ interface CascadeOffer {
   items: { id: string; title: string; plannedStart: string; plannedEnd: string }[];
 }
 
+interface DeadlineConflict {
+  phaseId: string;
+  storyId: string;
+  storyTitle: string;
+  phaseTitle: string;
+  /** Плановые даты фазы до перетаскивания — для кнопки «Вернуть как было». */
+  originalStart: string;
+  originalEnd: string;
+  /** Плановые даты фазы после перетаскивания. */
+  bar: BarDates;
+  issues: DeadlineIssue[];
+}
+
 interface ReleaseGanttProps {
   release: Release;
   /** Полные Story релиза (с фазами и владельцами). */
@@ -600,6 +776,9 @@ export default function ReleaseGantt({
   const [dragInfo, setDragInfo] = useState<DragInfo | null>(null);
   const [dragDelta, setDragDelta] = useState(0);
   const [cascadeOffer, setCascadeOffer] = useState<CascadeOffer | null>(null);
+  const [deadlineConflict, setDeadlineConflict] =
+    useState<DeadlineConflict | null>(null);
+  const [deadlineNote, setDeadlineNote] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const dragInfoRef = useRef<DragInfo | null>(null);
   const dragDeltaRef = useRef(0);
@@ -781,10 +960,12 @@ export default function ReleaseGantt({
     setDragInfo(info);
     setDragDelta(0);
     setActionError(null);
+    setDeadlineNote(null);
   }
 
   async function saveShift(info: DragInfo, delta: number) {
     setActionError(null);
+    setDeadlineNote(null);
     try {
       const newStart = shiftDateKey(info.originalStart, delta);
       const newEnd = shiftDateKey(info.originalEnd, delta);
@@ -796,6 +977,32 @@ export default function ReleaseGantt({
       await onStoriesChanged?.();
 
       const story = stories.find((item) => item.id === info.storyId);
+      const phase = story?.phases.find((item) => item.id === info.phaseId);
+      if (phase) {
+        const newBar: BarDates = { start: newStart, end: newEnd };
+        const issues = collectDeadlineIssues(
+          { ...phase, plannedStart: newStart, plannedEnd: newEnd },
+          release,
+          newBar,
+        );
+        if (issues.length > 0) {
+          setDeadlineConflict({
+            phaseId: info.phaseId,
+            storyId: info.storyId,
+            storyTitle: info.storyTitle,
+            phaseTitle: info.phaseTitle,
+            originalStart: info.originalStart,
+            originalEnd: info.originalEnd,
+            bar: newBar,
+            issues,
+          });
+        } else {
+          setDeadlineConflict(null);
+        }
+      } else {
+        setDeadlineConflict(null);
+      }
+
       if (!story) {
         setCascadeOffer(null);
         return;
@@ -845,6 +1052,222 @@ export default function ReleaseGantt({
         })),
       });
       await onStoriesChanged?.();
+      setCascadeOffer(null);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function findConflictPhase(conflict: DeadlineConflict) {
+    const story = stories.find((item) => item.id === conflict.storyId);
+    const phase = story?.phases.find((item) => item.id === conflict.phaseId);
+    return story && phase ? { story, phase } : null;
+  }
+
+  /** Пересчитать нарушения после действия и обновить/закрыть панель. */
+  function applyConflictResult(
+    conflict: DeadlineConflict,
+    releaseAfter: Release,
+    newBar: BarDates,
+    phase: StoryPhase,
+    note?: string,
+  ) {
+    const issues = collectDeadlineIssues(
+      { ...phase, plannedStart: newBar.start, plannedEnd: newBar.end },
+      releaseAfter,
+      newBar,
+    );
+    if (issues.length > 0) {
+      setDeadlineConflict({ ...conflict, bar: newBar, issues });
+      setDeadlineNote(note ?? null);
+    } else {
+      setDeadlineConflict(null);
+      setDeadlineNote(null);
+    }
+  }
+
+  /** «Сдвинуть фазу раньше»: сдвигаем её к ближайшему нарушенному сроку, насколько даёт порядок фаз. */
+  async function resolveShiftEarlier() {
+    if (!deadlineConflict) return;
+    const target = deadlineConflict.issues[0];
+    const found = findConflictPhase(deadlineConflict);
+    if (!target || !found) return;
+    setActionError(null);
+    setDeadlineNote(null);
+    const targetEndDay = Math.max(dayNumber(target.date), dayNumber(today));
+    const desiredDelta = targetEndDay - dayNumber(deadlineConflict.bar.end);
+    const orderMin = phaseOrderMinDelta(found.story, {
+      ...found.phase,
+      plannedStart: deadlineConflict.bar.start,
+      plannedEnd: deadlineConflict.bar.end,
+    });
+    const delta = Math.max(desiredDelta, orderMin ?? desiredDelta);
+    if (delta >= 0) {
+      setDeadlineNote(
+        "Раньше сдвинуть нельзя: мешает порядок фаз. Сожми предыдущие фазы или перенеси срок.",
+      );
+      return;
+    }
+    try {
+      const newBar: BarDates = {
+        start: shiftDateKey(deadlineConflict.bar.start, delta),
+        end: shiftDateKey(deadlineConflict.bar.end, delta),
+      };
+      await api.updateStory(deadlineConflict.storyId, {
+        phases: [
+          {
+            id: deadlineConflict.phaseId,
+            plannedStart: newBar.start,
+            plannedEnd: newBar.end,
+          },
+        ],
+      });
+      await onStoriesChanged?.();
+      setCascadeOffer(null);
+      const partial = delta !== desiredDelta;
+      applyConflictResult(
+        deadlineConflict,
+        release,
+        newBar,
+        found.phase,
+        partial
+          ? `Сдвинуто на ${Math.abs(delta)} дн. (до ${formatDate(newBar.start)} – ${formatDate(newBar.end)}), но порядок фаз не даёт сдвинуть ещё на ${Math.abs(desiredDelta - delta)} дн. — сожми предыдущие фазы или перенеси срок.`
+          : undefined,
+      );
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** «Сжать предыдущие фазы»: уплотняем незавершённые предыдущие фазы и двигаем текущую к сроку. */
+  async function resolveCompressPrevious() {
+    if (!deadlineConflict) return;
+    const target = deadlineConflict.issues[0];
+    const found = findConflictPhase(deadlineConflict);
+    if (!target || !found) return;
+    setActionError(null);
+    setDeadlineNote(null);
+    const targetEndDay = Math.max(dayNumber(target.date), dayNumber(today));
+    const plan = buildCompressPlan(
+      found.story,
+      deadlineConflict.phaseId,
+      deadlineConflict.bar,
+      targetEndDay,
+      dayNumber(today),
+    );
+    if (!plan) {
+      setDeadlineNote(
+        "Сжать нечего: предыдущие фазы уже завершены или их нет — перенеси веху/дату релиза.",
+      );
+      return;
+    }
+    try {
+      await api.updateStory(deadlineConflict.storyId, { phases: plan.updates });
+      await onStoriesChanged?.();
+      setCascadeOffer(null);
+      applyConflictResult(
+        deadlineConflict,
+        release,
+        plan.newBar,
+        found.phase,
+        plan.movedTitles.length > 0
+          ? `Сжаты фазы: ${plan.movedTitles.join(", ")}.`
+          : undefined,
+      );
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** «Перенести веху»: ставим веху (и следующие за ней, если нужно сохранить порядок) на конец фазы. */
+  async function resolveMoveMilestone(issue: DeadlineIssue) {
+    if (!deadlineConflict || issue.kind !== "milestone" || !issue.milestoneId) {
+      return;
+    }
+    const conflict = deadlineConflict;
+    const found = findConflictPhase(conflict);
+    const newDate = conflict.bar.end;
+    const targetIndex = release.milestones.findIndex(
+      (milestone) => milestone.id === issue.milestoneId,
+    );
+    if (!found || targetIndex === -1) return;
+    setActionError(null);
+    setDeadlineNote(null);
+    try {
+      const updatedMilestones = release.milestones.map((milestone) => ({
+        ...milestone,
+      }));
+      const shiftedTitles: string[] = [];
+      for (let i = targetIndex; i < updatedMilestones.length; i += 1) {
+        const milestone = updatedMilestones[i]!;
+        if (milestone.done) continue;
+        const shouldMove =
+          i === targetIndex ||
+          (milestone.plannedDate !== null && milestone.plannedDate < newDate);
+        if (!shouldMove || milestone.plannedDate === newDate) continue;
+        await api.updateMilestone(release.id, milestone.id, {
+          plannedDate: newDate,
+        });
+        milestone.plannedDate = newDate;
+        shiftedTitles.push(milestone.title);
+      }
+      await onStoriesChanged?.();
+      applyConflictResult(
+        conflict,
+        { ...release, milestones: updatedMilestones },
+        conflict.bar,
+        found.phase,
+        shiftedTitles.length > 1
+          ? `Вместе с вехой сдвинуты: ${shiftedTitles.join(", ")}.`
+          : undefined,
+      );
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** «Перенести дату релиза» на конец фазы. */
+  async function resolveMoveRelease() {
+    if (!deadlineConflict) return;
+    const conflict = deadlineConflict;
+    const found = findConflictPhase(conflict);
+    if (!found) return;
+    const newDate = conflict.bar.end;
+    setActionError(null);
+    setDeadlineNote(null);
+    try {
+      await api.updateRelease(release.id, { plannedDate: newDate });
+      await onStoriesChanged?.();
+      applyConflictResult(
+        conflict,
+        { ...release, plannedDate: newDate },
+        conflict.bar,
+        found.phase,
+        "Дата релиза перенесена. Если фаза ещё пересекает веху — перенеси её отдельно.",
+      );
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  /** «Вернуть как было»: откатить перетаскивание фазы. */
+  async function resolveUndoShift() {
+    if (!deadlineConflict) return;
+    const conflict = deadlineConflict;
+    setActionError(null);
+    setDeadlineNote(null);
+    try {
+      await api.updateStory(conflict.storyId, {
+        phases: [
+          {
+            id: conflict.phaseId,
+            plannedStart: conflict.originalStart,
+            plannedEnd: conflict.originalEnd,
+          },
+        ],
+      });
+      await onStoriesChanged?.();
+      setDeadlineConflict(null);
       setCascadeOffer(null);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
@@ -910,6 +1333,46 @@ export default function ReleaseGantt({
 
   const personCount = team.length;
 
+  // Данные для панели разрешения конфликта по сроку после перетаскивания.
+  const conflictFound = deadlineConflict
+    ? findConflictPhase(deadlineConflict)
+    : null;
+  const conflictTarget = deadlineConflict?.issues[0] ?? null;
+  const conflictDeadlinePast = conflictTarget
+    ? dayNumber(conflictTarget.date) < dayNumber(today)
+    : false;
+  const conflictTargetEndDay = conflictTarget
+    ? Math.max(dayNumber(conflictTarget.date), dayNumber(today))
+    : 0;
+  let conflictShiftDelta = 0;
+  if (deadlineConflict && conflictFound) {
+    const desiredDelta =
+      conflictTargetEndDay - dayNumber(deadlineConflict.bar.end);
+    const orderMin = phaseOrderMinDelta(conflictFound.story, {
+      ...conflictFound.phase,
+      plannedStart: deadlineConflict.bar.start,
+      plannedEnd: deadlineConflict.bar.end,
+    });
+    conflictShiftDelta = Math.max(desiredDelta, orderMin ?? desiredDelta);
+  }
+  const conflictCompressPlan =
+    deadlineConflict && conflictFound && !conflictDeadlinePast
+      ? buildCompressPlan(
+          conflictFound.story,
+          conflictFound.phase.id,
+          deadlineConflict.bar,
+          conflictTargetEndDay,
+          dayNumber(today),
+        )
+      : null;
+  const conflictMilestoneIssues =
+    deadlineConflict?.issues.filter(
+      (issue): issue is DeadlineIssue & { milestoneId: string } =>
+        issue.kind === "milestone" && Boolean(issue.milestoneId),
+    ) ?? [];
+  const conflictHasReleaseIssue =
+    deadlineConflict?.issues.some((issue) => issue.kind === "release") ?? false;
+
   return (
     <div className="gantt-section">
       <div className="gantt-section-head">
@@ -929,6 +1392,8 @@ export default function ReleaseGantt({
                 onClick={() => {
                   setViewMode("story");
                   setCascadeOffer(null);
+                  setDeadlineConflict(null);
+                  setDeadlineNote(null);
                 }}
               >
                 По Story
@@ -941,6 +1406,8 @@ export default function ReleaseGantt({
                 onClick={() => {
                   setViewMode("people");
                   setCascadeOffer(null);
+                  setDeadlineConflict(null);
+                  setDeadlineNote(null);
                 }}
               >
                 По людям
@@ -1232,7 +1699,116 @@ export default function ReleaseGantt({
             </div>
           </div>
 
-          {cascadeOffer && (
+          {deadlineConflict && (
+            <div className="deadline-offer" role="alert">
+              <div className="deadline-offer-head">
+                <strong>
+                  ⚠ Фаза «{deadlineConflict.phaseTitle}» не успевает
+                </strong>
+                <span className="muted">
+                  Story «{deadlineConflict.storyTitle}» · новый план{" "}
+                  {formatRangeForReport(
+                    deadlineConflict.bar.start,
+                    deadlineConflict.bar.end,
+                  )}
+                </span>
+              </div>
+              <ul className="deadline-issues">
+                {deadlineConflict.issues.map((issue, index) => (
+                  <li key={`${issue.kind}-${issue.milestoneId ?? index}`}>
+                    {issue.title} — {formatDate(issue.date)}: фаза заканчивается
+                    позже на {issue.overrun} дн.
+                  </li>
+                ))}
+              </ul>
+              <div className="cascade-actions">
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  disabled={
+                    conflictDeadlinePast || conflictShiftDelta >= 0
+                  }
+                  title={
+                    conflictDeadlinePast
+                      ? "Срок уже прошёл — сдвиг фазы раньше не поможет, перенеси веху или дату релиза"
+                      : conflictShiftDelta >= 0
+                        ? "Мешает порядок фаз — нажми «Сжать предыдущие фазы»"
+                        : "Сдвинуть фазу так, чтобы она закончилась к сроку"
+                  }
+                  onClick={() => void resolveShiftEarlier()}
+                >
+                  Сдвинуть фазу раньше
+                  {conflictShiftDelta < 0
+                    ? ` на ${Math.abs(conflictShiftDelta)} дн.`
+                    : ""}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-small"
+                  disabled={!conflictCompressPlan}
+                  title={
+                    conflictDeadlinePast
+                      ? "Срок уже прошёл"
+                      : conflictCompressPlan
+                        ? "Уплотнить предыдущие незавершённые фазы и сдвинуть их раньше"
+                        : "Незавершённых предыдущих фаз для сжатия нет"
+                  }
+                  onClick={() => void resolveCompressPrevious()}
+                >
+                  Сжать предыдущие фазы
+                </button>
+                {conflictMilestoneIssues.map((issue) => (
+                  <button
+                    key={issue.milestoneId}
+                    type="button"
+                    className="btn btn-secondary btn-small"
+                    onClick={() => void resolveMoveMilestone(issue)}
+                  >
+                    Перенести веху «{issue.milestoneTitle}» на{" "}
+                    {formatDate(deadlineConflict.bar.end)}
+                  </button>
+                ))}
+                {conflictHasReleaseIssue && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-small"
+                    onClick={() => void resolveMoveRelease()}
+                  >
+                    Перенести дату релиза на{" "}
+                    {formatDate(deadlineConflict.bar.end)}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-small"
+                  onClick={() => void resolveUndoShift()}
+                >
+                  Вернуть как было
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-small"
+                  onClick={() => {
+                    setDeadlineConflict(null);
+                    setDeadlineNote(null);
+                  }}
+                >
+                  Оставить как есть
+                </button>
+              </div>
+              {conflictDeadlinePast && (
+                <p className="muted deadline-note">
+                  Срок уже прошёл — сдвинуть фазу/сжать предыдущие не выйдет.
+                  Перенеси веху или дату релиза.
+                </p>
+              )}
+              {deadlineNote && (
+                <p className="muted deadline-note">{deadlineNote}</p>
+              )}
+            </div>
+          )}
+
+          {!deadlineConflict && cascadeOffer && (
             <div className="cascade-offer">
               <span>
                 Фаза «{cascadeOffer.fromPhaseTitle}» в Story «
