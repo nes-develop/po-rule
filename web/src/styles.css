@@ -2331,3 +2331,146 @@ code {
     max-width: 100%;
   }
 }
+
+/* --- Загрузка команды: Гант по людям и панель выбора фазы --- */
+
+.workload-gantt {
+  margin-top: 12px;
+}
+
+.gantt-bar-selected {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+  z-index: 5;
+}
+
+.workload-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+}
+
+.workload-selection-info {
+  min-width: 0;
+}
+
+.workload-selection-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.workload-selection-meta {
+  margin-top: 2px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.workload-selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.workload-owner-field {
+  font-size: 13px;
+}
+
+.workload-selection .workload-owner-select {
+  max-width: 240px;
+}
+
+.workload-undated {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+.workload-undated-chip {
+  border: 1px solid var(--border);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+
+.workload-undated-chip:hover {
+  background: var(--bg-hover);
+}
+
+.workload-undated-chip-active {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (max-width: 720px) {
+  .workload-selection {
+    align-items: stretch;
+  }
+
+  .workload-selection-actions {
+    width: 100%;
+  }
+
+  .workload-owner-field {
+    flex-wrap: wrap;
+  }
+
+  .workload-selection .workload-owner-select {
+    flex: 1;
+    min-width: 160px;
+    max-width: 100%;
+  }
+}
+
+/* --- Загрузка команды: свободен, релизные линии, подсказки --- */
+
+.gantt-side-row.gantt-person-free .gantt-side-sub {
+  color: var(--ok);
+  font-weight: 500;
+}
+
+.gantt-line-release {
+  border-left: 2px solid var(--ok);
+  z-index: 4;
+}
+
+.gantt-line-release .gantt-line-label {
+  top: 22px;
+  color: var(--ok);
+  transform: translateX(-100%);
+}
+
+.gantt-legend-release {
+  width: 0;
+  height: 14px;
+  border-left: 2px solid var(--ok);
+}
+
+.attention-deadline {
+  border-left-color: var(--error);
+}
+
+.attention-badge-deadline {
+  background: rgba(255, 92, 108, 0.18);
+  color: var(--error);
+}
+
+.workload-suggest {
+  margin-top: 4px;
+  font-size: 12px;
+}

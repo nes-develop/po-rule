@@ -42,6 +42,7 @@ const ATTENTION_LABELS: Record<AttentionSignal["kind"], string> = {
   stuck: "Зависло",
   blocker: "Блокер",
   milestone: "Риск по вехе",
+  deadline: "Не успевает",
 };
 
 // Даты храним строками YYYY-MM-DD; для арифметики переводим в номер дня (UTC),
@@ -142,6 +143,20 @@ function crossingMilestone(
   );
 }
 
+function isActiveRelease(release: Release): boolean {
+  return release.status !== "released" && release.status !== "cancelled";
+}
+
+/** На сколько дней фаза выходит за плановую дату релиза (0 — успевает). */
+function deadlineOverrun(
+  phase: StoryPhase,
+  bar: BarDates,
+  release: Release,
+): number {
+  if (!isActiveRelease(release) || isStoryPhasePassed(phase)) return 0;
+  return Math.max(0, diffDays(bar.end, release.plannedDate));
+}
+
 function deviationText(phase: StoryPhase, today: string): string {
   if (phase.actualEnd && phase.plannedEnd) {
     const diff = diffDays(phase.actualEnd, phase.plannedEnd);
@@ -158,7 +173,7 @@ function deviationText(phase: StoryPhase, today: string): string {
 }
 
 interface AttentionSignal {
-  kind: "overdue" | "stuck" | "blocker" | "milestone";
+  kind: "overdue" | "stuck" | "blocker" | "milestone" | "deadline";
   text: string;
   owner: string;
   prompt: string;
@@ -184,6 +199,31 @@ function buildAttention(
             ? `Поторопить: ${phase.owner.name}`
             : `Назначить владельца фазы «${phase.title}»`,
         });
+      }
+      const bar = phaseBarDates(phase);
+      if (bar) {
+        const overrun = deadlineOverrun(phase, bar, release);
+        if (overrun > 0) {
+          signals.push({
+            kind: "deadline",
+            text: `Story «${story.title}», фаза «${phase.title}» не успевает к релизу: план до ${formatRangeForReport(bar.end)}, релиз ${formatRangeForReport(release.plannedDate)} (+${overrun} дн.).`,
+            owner: phase.owner ? phase.owner.name : "не назначен",
+            prompt: phase.owner
+              ? `Поторопить: ${phase.owner.name} — сдвинуть план или пересмотреть дату релиза`
+              : `Назначить владельца фазы «${phase.title}»`,
+          });
+        }
+        const cross = crossingMilestone(phase, bar, release.milestones);
+        if (cross && cross.plannedDate) {
+          signals.push({
+            kind: "deadline",
+            text: `Story «${story.title}», фаза «${phase.title}» пересекает веху «${cross.title}» (${formatRangeForReport(cross.plannedDate)}) — не успевает к вехе.`,
+            owner: phase.owner ? phase.owner.name : "не назначен",
+            prompt: phase.owner
+              ? `Поторопить: ${phase.owner.name} — сдвинуть план или пересмотреть веху`
+              : `Назначить владельца фазы «${phase.title}»`,
+          });
+        }
       }
     }
 
@@ -1057,7 +1097,13 @@ export default function ReleaseGantt({
                           release.milestones,
                         );
                         const done = bar.phase.actualEnd !== null;
-                        const flag = overdue || cross !== null || bar.overlap;
+                        const lateDays = deadlineOverrun(
+                          bar.phase,
+                          bar.bar,
+                          release,
+                        );
+                        const flag =
+                          overdue || cross !== null || lateDays > 0 || bar.overlap;
                         const left = xForDate(bar.bar.start);
                         const width = Math.max(
                           dayWidth,
@@ -1080,6 +1126,9 @@ export default function ReleaseGantt({
                             : "",
                           cross
                             ? `⚠ Пересекает веху «${cross.title}» (${formatRangeForReport(cross.plannedDate!)})`
+                            : "",
+                          lateDays > 0
+                            ? `⚠ Не успевает к релизу: план фазы до ${formatRangeForReport(bar.bar.end)}, релиз ${formatRangeForReport(release.plannedDate)} (+${lateDays} дн.)`
                             : "",
                           bar.overlap
                             ? "⚠ Перегруз: пересекается с другой фазой этого человека"
@@ -1161,6 +1210,17 @@ export default function ReleaseGantt({
                     </div>
                   );
                 })}
+                {isActiveRelease(release) && (
+                  <div
+                    className="gantt-line gantt-line-release"
+                    style={{ left: xForDate(release.plannedDate) }}
+                    title={`Плановая дата релиза: ${formatRangeForReport(release.plannedDate)}`}
+                  >
+                    <span className="gantt-line-label">
+                      релиз {formatDate(release.plannedDate)}
+                    </span>
+                  </div>
+                )}
                 <div
                   className="gantt-line gantt-line-today"
                   style={{ left: xForDate(today) }}
@@ -1211,9 +1271,14 @@ export default function ReleaseGantt({
               <i className="gantt-legend-line" /> вехи НТ / ПСИ / ИФТ
             </span>
             <span>
+              <i className="gantt-legend-release" /> дата релиза
+            </span>
+            <span>
               <i className="gantt-legend-today" /> сегодня
             </span>
-            <span>⚠ — просрочка, пересечение вехи или перегруз</span>
+            <span>
+              ⚠ — просрочка, пересечение вехи, выход за дату релиза или перегруз
+            </span>
             {viewMode === "people" && (
               <>
                 <span>

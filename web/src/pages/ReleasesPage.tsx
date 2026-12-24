@@ -52,6 +52,7 @@ export default function ReleasesPage({
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingRelease, setEditingRelease] = useState<Release | null>(null);
+  const [section, setSection] = useState<"releases" | "workload">("releases");
   const [view, setView] = useState<"active" | "archive">("active");
 
   const load = useCallback(async () => {
@@ -95,6 +96,7 @@ export default function ReleasesPage({
     }
     window.clearTimeout(focusTimers.current.scroll);
     window.clearTimeout(focusTimers.current.highlight);
+    setSection("releases");
     setView(isClosedRelease(target) ? "archive" : "active");
     setHighlightId(focusReleaseId);
     onFocusHandled?.();
@@ -192,28 +194,50 @@ export default function ReleasesPage({
         <div className="toolbar-right">
           <div className="segmented">
             <button
-              className={view === "active" ? "seg-btn seg-btn-active" : "seg-btn"}
-              onClick={() => setView("active")}
+              className={
+                section === "releases" ? "seg-btn seg-btn-active" : "seg-btn"
+              }
+              onClick={() => setSection("releases")}
             >
-              Активные ({activeReleases.length})
+              Релизы
             </button>
             <button
-              className={view === "archive" ? "seg-btn seg-btn-active" : "seg-btn"}
-              onClick={() => setView("archive")}
+              className={
+                section === "workload" ? "seg-btn seg-btn-active" : "seg-btn"
+              }
+              onClick={() => setSection("workload")}
             >
-              Архив ({archivedReleases.length})
+              Загрузка команды
             </button>
           </div>
-          <button className="btn" onClick={openCreate}>
-            + Новый релиз
-          </button>
+          {section === "releases" && (
+            <>
+              <div className="segmented">
+                <button
+                  className={view === "active" ? "seg-btn seg-btn-active" : "seg-btn"}
+                  onClick={() => setView("active")}
+                >
+                  Активные ({activeReleases.length})
+                </button>
+                <button
+                  className={view === "archive" ? "seg-btn seg-btn-active" : "seg-btn"}
+                  onClick={() => setView("archive")}
+                >
+                  Архив ({archivedReleases.length})
+                </button>
+              </div>
+              <button className="btn" onClick={openCreate}>
+                + Новый релиз
+              </button>
+            </>
+          )}
         </div>
       </div>
 
       {error && <p className="status status-error">{error}</p>}
       {loading && <p className="muted">Загружаю релизы…</p>}
 
-      {!loading && view === "active" && (stories.length > 0 || team.length > 0) && (
+      {!loading && section === "workload" && (
         <TeamWorkload
           stories={stories}
           releases={releases}
@@ -223,7 +247,7 @@ export default function ReleasesPage({
         />
       )}
 
-      {!loading && releases.length === 0 && (
+      {!loading && section === "releases" && releases.length === 0 && (
         <div className="empty">
           <p>Релизов пока нет.</p>
           <button className="btn" onClick={openCreate}>
@@ -232,17 +256,21 @@ export default function ReleasesPage({
         </div>
       )}
 
-      {!loading && releases.length > 0 && visibleReleases.length === 0 && (
-        <div className="empty">
-          <p>
-            {view === "archive"
-              ? "В архиве пока пусто. Выпущенные и отменённые релизы будут появляться здесь."
-              : "Активных релизов нет. Создай новый или загляни в архив."}
-          </p>
-        </div>
-      )}
+      {!loading &&
+        section === "releases" &&
+        releases.length > 0 &&
+        visibleReleases.length === 0 && (
+          <div className="empty">
+            <p>
+              {view === "archive"
+                ? "В архиве пока пусто. Выпущенные и отменённые релизы будут появляться здесь."
+                : "Активных релизов нет. Создай новый или загляни в архив."}
+            </p>
+          </div>
+        )}
 
-      {visibleReleases.map((release) => {
+      {section === "releases" &&
+        visibleReleases.map((release) => {
         const readiness = calcReleaseReadiness(release);
 
         let daysLabel: string;
