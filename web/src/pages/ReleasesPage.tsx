@@ -13,6 +13,7 @@ import {
 import { api } from "../api";
 import ReleaseForm from "../components/ReleaseForm";
 import ReleaseGantt from "../components/ReleaseGantt";
+import TeamWorkload from "../components/TeamWorkload";
 import { formatDate } from "../utils/date";
 
 const STATUS_BADGE: Record<ReleaseStatus, string> = {
@@ -211,6 +212,16 @@ export default function ReleasesPage({
 
       {error && <p className="status status-error">{error}</p>}
       {loading && <p className="muted">Загружаю релизы…</p>}
+
+      {!loading && view === "active" && (stories.length > 0 || team.length > 0) && (
+        <TeamWorkload
+          stories={stories}
+          releases={releases}
+          team={team}
+          onOpenStory={onOpenStory}
+          onChanged={() => load()}
+        />
+      )}
 
       {!loading && releases.length === 0 && (
         <div className="empty">

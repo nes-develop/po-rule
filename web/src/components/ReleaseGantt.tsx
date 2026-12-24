@@ -68,6 +68,38 @@ function diffDays(a: string, b: string): number {
   return dayNumber(a) - dayNumber(b);
 }
 
+/**
+ * Ограничение сдвига фазы по порядку: начало нельзя увести раньше следующего
+ * дня после планового конца предыдущей непропущенной фазы. Исключение — обе
+ * фазы ведёт один и тот же человек (сам сделал аналитику и начал разработку).
+ * Возвращает минимально допустимый сдвиг (≤ 0) или null, если ограничений нет.
+ */
+function phaseOrderMinDelta(
+  story: Story | undefined,
+  phase: StoryPhase,
+): number | null {
+  if (!story || !phase.plannedStart) return null;
+  const ordered = [...story.phases].sort((a, b) => a.order - b.order);
+  const index = ordered.findIndex((item) => item.id === phase.id);
+  if (index <= 0) return null;
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const previous = ordered[i];
+    if (!previous || previous.skipped) continue;
+    if (phase.ownerId && phase.ownerId === previous.ownerId) return null;
+    // Если у предыдущей фазы нет планового конца, смотрим на более раннюю —
+    // начало всё равно не должно уйти раньше уже запланированного предшественника.
+    if (!previous.plannedEnd) continue;
+    const allowed = diffDays(
+      shiftDateKey(previous.plannedEnd, 1),
+      phase.plannedStart,
+    );
+    // Если в данных фаза уже начинается раньше предыдущей, не двигаем её влево,
+    // но и не подпрыгиваем вправо при первом же перетаскивании.
+    return Math.min(0, allowed);
+  }
+  return null;
+}
+
 function formatRangeForReport(
   start: string | null | undefined,
   end?: string | null,
@@ -686,6 +718,10 @@ export default function ReleaseGantt({
     if (event.button !== 0 || !bar.draggable || !bar.plannedStart || !bar.plannedEnd) {
       return;
     }
+    const orderMin = phaseOrderMinDelta(
+      stories.find((story) => story.id === bar.storyId),
+      bar.phase,
+    );
     const info: DragInfo = {
       phaseId: bar.phase.id,
       storyId: bar.storyId,
@@ -694,7 +730,10 @@ export default function ReleaseGantt({
       originalStart: bar.plannedStart,
       originalEnd: bar.plannedEnd,
       startX: event.clientX,
-      minDelta: startDay - dayNumber(bar.plannedStart),
+      minDelta: Math.max(
+        startDay - dayNumber(bar.plannedStart),
+        orderMin ?? -Infinity,
+      ),
       maxDelta: endDay - dayNumber(bar.plannedEnd),
     };
     dragInfoRef.current = info;
@@ -1046,7 +1085,7 @@ export default function ReleaseGantt({
                             ? "⚠ Перегруз: пересекается с другой фазой этого человека"
                             : "",
                           bar.draggable
-                            ? "Перетащить влево/вправо, чтобы сдвинуть план"
+                            ? "Перетащить влево/вправо, чтобы сдвинуть план (начало — не раньше конца предыдущей фазы; для одного исполнителя пересечение разрешено)"
                             : "Нет плановых дат — перетаскивание недоступно",
                         ]
                           .filter(Boolean)
